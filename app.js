@@ -71,7 +71,7 @@
 
   function marcarAba(qual) {
     abaAtual = qual;
-    for (const [nome, id] of [['novo', '#aba-novo'], ['wizard', '#aba-wizard'], ['bancada', '#aba-bancada'], ['aprender', '#aba-aprender'], ['receitas', '#aba-receitas'],
+    for (const [nome, id] of [['novo', '#aba-novo'], ['wizard', '#aba-wizard'], ['bancada', '#aba-bancada'], ['aprender', '#aba-aprender'], ['duplas', '#aba-duplas'], ['receitas', '#aba-receitas'],
       ['imprimir', '#aba-imprimir']]) $(id).className = qual === nome ? '' : 'sec';
   }
 
@@ -101,6 +101,14 @@
     marcarAba('aprender');
     $('#hist').replaceChildren();
     $('#tela').replaceChildren(Aprender.tela(db, (linhas, aviso) => { Wizard.carregar(linhas, aviso); telaWizard(); }));
+  }
+
+  function telaDuplas() {
+    ++vez;
+    aberta = null;
+    marcarAba('duplas');
+    $('#hist').replaceChildren();
+    $('#tela').replaceChildren(Duplas.tela(db, (linhas, aviso) => { Wizard.carregar(linhas, aviso); telaWizard(); }));
   }
 
   async function popularMaquinas(preferida) {
@@ -1483,6 +1491,7 @@
       Imprimir.usar(Motor);                      // o módulo da aba Imprimir lê o motor (nada dele é escrito)
       Wizard.usar(Motor, Bancada);               // idem o do Wizard (pyround da receita mínima) + os vidros/sinergias da bancada
       Aprender.usar(Bancada);
+      Duplas.usar(Bancada);                      // duplas por estilo: lê combinacoes.json e os vidros
     } catch {
       $('#tela').replaceChildren(el('div', { class: 'card erro' }, 'Não consegui carregar os dados do app. Conecte-se à internet uma vez para instalar.'));
       return;
@@ -1499,6 +1508,7 @@
     $('#aba-wizard').onclick = telaWizard;
     $('#aba-bancada').onclick = telaBancada;
     $('#aba-aprender').onclick = telaAprender;
+    $('#aba-duplas').onclick = telaDuplas;
     $('#aba-receitas').onclick = listar;
     $('#aba-imprimir').onclick = telaImprimir;
     $('#aba-acordes').onclick = () => { location.href = 'catalogo.html'; };   // o catálogo completo é uma página própria, ao lado do app
