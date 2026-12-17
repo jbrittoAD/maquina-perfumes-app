@@ -1,7 +1,7 @@
 // Service worker: guarda o app inteiro no aparelho (um cache por versão) e responde sempre do cache, para abrir sem internet.
 // As duas linhas abaixo são reescritas por exportar_pwa.py: a versão é o hash dos arquivos, e é ela que faz o navegador atualizar.
-const VERSAO = '47ef0615ac43';
-const ARQUIVOS = ["./", "index.html", "app.js", "motor.js", "especialista.js", "calibracao.js", "imprimir.js", "site.js", "dados.json", "biblioteca.json", "especialista.json", "catalogo.html", "escadas.html", "tela-esp.html", "manifest.webmanifest", "icone-192.png", "icone-512.png", "icone-maskable-512.png"];
+const VERSAO = '0382c5df6357';
+const ARQUIVOS = ["./", "index.html", "app.js", "motor.js", "especialista.js", "wizard.js", "bancada.js", "aprender.js", "calibracao.js", "imprimir.js", "site.js", "dados.json", "perfis.json", "vidros.json", "sinergias.json", "olfactionary.json", "biblioteca.json", "especialista.json", "catalogo.html", "escadas.html", "tela-esp.html", "manifest.webmanifest", "icone-192.png", "icone-512.png", "icone-maskable-512.png"];
 const CACHE = 'perfume-' + VERSAO;
 
 self.addEventListener('install', e => e.waitUntil(

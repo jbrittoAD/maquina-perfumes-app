@@ -52,6 +52,22 @@ a{color:var(--ac)}
 table.dosagem{margin:6px 0}table.dosagem th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);padding:4px 0;border-bottom:1px solid var(--bd)}table.dosagem td:first-child{width:64px}
 table.dosagem th:last-child,table.dosagem td:last-child{text-align:right}table.dosagem tfoot td{font-weight:600;border-bottom:0}
 #folha{display:none}
+.wizard-pizza{max-width:280px;margin:8px auto}.wizard-pizza svg{display:block;width:100%;height:auto}
+.wizard-lendas{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.wizard-legenda{display:flex;align-items:center;gap:8px;padding:3px 0}
+.wizard-swatch{display:inline-block;width:16px;height:16px;border-radius:4px;flex:none}
+.wizard-linha .linha{margin:6px 0}.wizard-linha input[type=number]{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;width:88px}
+.wizard-receita table{margin:6px 0}
+input[type=search]{display:block;width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px;margin:6px 0}
+input[type=search]::placeholder{color:var(--mut);opacity:1}
+.card input[type=number]{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;width:88px}
+.chip.selo{white-space:nowrap}.chip.fita{display:inline-flex;align-items:center;gap:4px}.fita-cor{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid var(--bd)}
+.bancada-vidro .linha{flex-wrap:wrap}.bancada-vidro-nome{flex:1;text-align:left;background:var(--ac2);color:var(--tx);min-height:44px}.bancada-vidro-nome small{color:var(--mut)}
+.bancada-familia h2{text-transform:capitalize}.bancada-familia h3,.olf-acorde h3{font-size:15px;margin:10px 0 4px}
+.mini-az-linha{display:flex;align-items:center;gap:8px;margin:4px 0}.mini-az{flex:1;display:flex;height:12px;border-radius:6px;overflow:hidden;border:1px solid var(--bd)}.mini-az i{display:block;height:100%}
+.mini-az-linha small{color:var(--mut);white-space:nowrap;font-size:12px}
+.par-soma{border-left-color:var(--ok)}.pares .fonte{font-style:italic}.pares{margin:10px 0}.pares-receita{margin:8px 0}.pares-receita button.chip{color:var(--ac);border-color:var(--ac)}
+.olf-acorde td{vertical-align:top}.olf-acorde td:nth-child(2){white-space:nowrap;padding:4px 8px}.olf-acorde td:last-child{text-align:left;white-space:normal}
+.olf-receita td:last-child{text-align:right}
 @media print{
 @page{margin:14mm}
 body{background:#fff}main{display:none}
@@ -67,10 +83,10 @@ body{background:#fff}main{display:none}
 </head>
 <body><main>
 <h1>Máquina de Perfumes</h1>
-<p class="sub">Responda algumas perguntas e eu monto o seu perfume. Sem internet, sem IA: tudo é calculado aqui no seu aparelho.</p>
+<p class="sub">Responda algumas perguntas e eu monto o seu perfume. Funciona sem internet: as previsões do modelo já vêm prontas e tudo é calculado aqui no seu aparelho.</p>
 <div id="aviso" class="banner" hidden></div>
-<nav class="abas"><button id="aba-novo">Novo perfume</button><button id="aba-receitas" class="sec">Minhas receitas</button><button id="aba-mapa" class="sec">Minha máquina</button><button id="aba-imprimir" class="sec">Imprimir</button><button id="aba-acordes" class="sec">Acordes</button><button id="aba-escadas" class="sec">Escadas</button></nav>
-<div class="linha" id="topo"><label class="dica">Máquina <select id="maq"></select></label><label class="dica"><input type="checkbox" id="tec"> modo técnico</label></div>
+<nav class="abas"><button id="aba-novo">Novo perfume</button><button id="aba-wizard" class="sec">Wizard</button><button id="aba-bancada" class="sec">Bancada</button><button id="aba-aprender" class="sec">Aprender</button><button id="aba-receitas" class="sec">Minhas receitas</button><button id="aba-imprimir" class="sec">Imprimir</button><button id="aba-acordes" class="sec">Acordes</button><button id="aba-escadas" class="sec">Escadas</button></nav>
+<div class="linha" id="topo"><label class="dica" hidden>Máquina <select id="maq"></select></label><label class="dica"><input type="checkbox" id="tec"> modo técnico</label></div>
 <div id="hist" class="hist"></div>
 <div id="tela"></div>
 <p class="rodape" id="rodape"></p>
@@ -78,6 +94,9 @@ body{background:#fff}main{display:none}
 <div id="folha"></div>
 <script src="motor.js"></script>
 <script src="especialista.js"></script>
+<script src="bancada.js"></script>
+<script src="wizard.js"></script>
+<script src="aprender.js"></script>
 <script src="calibracao.js"></script>
 <script src="imprimir.js"></script>
 <script src="site.js"></script>

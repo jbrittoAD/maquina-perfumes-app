@@ -194,7 +194,7 @@
   const ESTADO_HONESTO = 'vínculo local — sincroniza quando o servidor existir (F0-nuvem pendente)';
 
   /* O código de 6 dígitos que a telinha mostra: FNV-1a de 32 bits sobre os bytes do id do aparelho, módulo 10⁶, com
-   * zeros à esquerda — a MESMA conta do firmware (software/firmware/src/vinculo.h, vinculo_codigo). */
+   * zeros à esquerda — a MESMA conta do firmware (software/firmware/src/regras/vinculo.h, vinculo_codigo). */
   function codigoVinculo(dispositivo) {
     let h = 2166136261;
     for (const b of new TextEncoder().encode(String(dispositivo))) { h ^= b; h = Math.imul(h, 16777619) >>> 0; }

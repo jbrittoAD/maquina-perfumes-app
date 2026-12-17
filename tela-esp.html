@@ -213,33 +213,50 @@
   .visor-teclado span:last-child { color: var(--fraco); font-weight: 500; font-size: 11px; }
 
   /* testes de bancada: fim de curso ao vivo + jog manual + sensor de gotas (M_TESTES) */
-  .ts-eixos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: none; }
+  .ts-eixos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; flex: none; }
   .ts-eixo { background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px;
-             height: 66px; padding: 8px 12px; cursor: pointer; position: relative; }
+             height: 56px; padding: 6px 12px; cursor: pointer; position: relative; }
   .ts-eixo.sel { border-color: var(--destaque); }
   .ts-eixo .rot { font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--fraco); }
-  .ts-eixo .cnt { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 6px; }
-  .ts-eixo .estado { font-size: 14px; font-weight: 700; margin-top: 9px; }
+  .ts-eixo .cnt { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 3px; }
+  .ts-eixo .estado { font-size: 13px; font-weight: 700; margin-top: 6px; }
   .ts-eixo .estado.livre { color: var(--ok); }
   .ts-eixo .estado.cortada { color: var(--erro); }
-  .ts-eixo.gota .estado { font-size: 12px; margin-top: 4px; }
-  .ts-eixo.gota .cnt { margin-top: 1px; }
+  .ts-eixo.gota .estado { font-size: 12px; margin-top: 2px; }
+  .ts-eixo.gota .cnt { margin-top: 0; }
   .ts-eixo.gota .rot { cursor: pointer; }
-  .ts-eixo .fc { position: absolute; top: 12px; right: 12px; width: 10px; height: 10px;
+  .ts-eixo .fc { position: absolute; top: 10px; right: 12px; width: 10px; height: 10px;
                  border-radius: 50%; background: var(--ok); }
   .ts-eixo .fc.on { background: var(--erro); }
-  .ts-linha { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex: none; }
+  .ts-linha { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex: none; }
   .ts-linha .rotulo { margin-right: 2px; }
-  .ts-opt { background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; height: 40px;
-            min-width: 58px; display: flex; align-items: center; justify-content: center;
+  .ts-opt { background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; height: 32px;
+            min-width: 64px; display: flex; align-items: center; justify-content: center;
             font-size: 14px; font-weight: 600; cursor: pointer; }
   .ts-opt.sel { background: var(--destaque); border-color: var(--destaque); color: #fff; }
-  .ts-jog { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; margin-top: 12px; flex: none; }
-  .ts-jog .acao { height: 64px; font-size: 28px; }
-  .ts-jog .acao.testar { background: var(--ok); border-color: var(--ok); font-size: 15px; font-weight: 700;
-                         display: flex; flex-direction: column; gap: 2px; }
-  .ts-jog .acao.testar small { font-size: 12px; font-weight: 600; opacity: .85; }
-  .ts-mm { margin-top: 10px; text-align: center; color: var(--fraco); font-size: 12px;
+  .ts-opt.rot { flex: 1; background: var(--ok); border-color: var(--ok); color: #fff; font-size: 13px; font-weight: 700; }
+  /* ir aos 4 cantos e ao MEIO (só depois do ACHAR ZERO) */
+  .ts-pontos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; flex: none; }
+  .ts-pontos .acao { height: 36px; font-size: 13px; font-weight: 700; }
+  /* zero da mesa + o OK da rotina 4 PONTOS (2/3 · 1/3, igual a TS35 no firmware) */
+  .ts-curso { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-top: 8px; flex: none; }
+  .ts-curso .acao { height: 40px; font-size: 13px; font-weight: 700; }
+  .ts-curso .acao.zero { background: var(--ok); border-color: var(--ok); }
+  /* OK: cinza quando ninguém espera, VERDE enquanto a rotina espera o dono */
+  .ts-curso .acao.okbt { background: var(--cartao); border: 1px solid var(--borda); color: var(--fraco); }
+  .ts-curso .acao.okbt.espera { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .ts-jog { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; flex: none; }
+  .ts-jog .acao { height: 44px; font-size: 28px; }
+  /* mesmas alturas e espaços da TS35 no firmware (cartões 56 · passo 32 · IR 40 ·
+     pontos 36 · jog 44, 8 px entre linhas): a tela dos testes enche os 320 px */
+  .corpo.ts { gap: 6px; padding-top: 8px; }
+  .corpo.ts .ts-linha, .corpo.ts .ts-curso, .corpo.ts .ts-pontos, .corpo.ts .ts-jog { margin-top: 0; }
+  .ts-pontos .acao { background: var(--cartao); border: 1px solid var(--destaque); }
+  .ts-jog .acao.sp { background: var(--ok); border-color: var(--ok); font-size: 15px; font-weight: 700;
+                     display: flex; flex-direction: column; gap: 2px; }
+  .ts-jog .acao.sp.on { background: var(--erro); border-color: var(--erro); }
+  .ts-jog .acao.sp small { font-size: 12px; font-weight: 600; opacity: .85; }
+  .ts-mm { margin-top: 6px; text-align: center; color: var(--fraco); font-size: 12px;
            font-variant-numeric: tabular-nums; flex: none; }
 
   /* controles da página (fora da telinha) */
@@ -275,9 +292,8 @@
   <button onclick="simularErro()">✖ Simular fila parada com erro</button>
   <button onclick="tsFim(0)">⊙ Fim de curso X</button>
   <button onclick="tsFim(1)">⊙ Fim de curso Y</button>
-  <button onclick="tsFim(2)">⊙ Fim de curso Z</button>
   <button onclick="tsFim(3)">⊙ Gota (PROBE)</button>
-  <button onclick="tsPulso(2)">＋ 2 pulsos de gota</button>
+  <button onclick="tsPulso(1)">＋ 1 gota (a trava de 500 ms conta 1, mesmo com 4 bordas)</button>
   <button onclick="trocarTema()">◐ Tema claro/escuro</button>
 </div>
 <p class="nota">
@@ -314,7 +330,16 @@ const S = {
   ultima: null,                 // ultimo_resultado(): {canal, alvo, obtido, estado, gotas, solvente}
   doseAnim: null,
   avisos: [],                   // {texto, quando, tipo}
-  testes: { eixo: 0, passo: 1, cont: [0, 0, 0], fc: [false, false, false, false], pulsos: 0 }, // tela de bancada
+  testes: { eixo: 0, passo: 0, cont: [0, 0], pos: [0, 0], origem: [0, 0], centroOk: false,
+            fc: [false, false, false, false], pulsos: 0, bloq: 0, // fc: X, Y, (Z saiu 30/10), GOTA
+            curso: [0, 0], cursoOk: [false, false], buscando: false, msg: "",
+            buscaId: 0, buscaEixo: -1, buscaN: 0, buscaXY: false, // XY = diagonal (04/11)
+            spindle: false,
+            // rotina 4 PONTOS · 3 GOTAS (dono 03/11): rotinaFase "ok"/"gotas"
+            // (o toque/Esc resolve pelo tsRotinaResponde), rotinaId mata ticks
+            // órfãos (como o buscaId), rotinaAcorda acorda a cadeia no cancel
+            rotinaId: 0, rotinaFase: "", rotinaResponde: null,
+            rotinaAcorda: null, rotinaCancelada: false },
   boot: Date.now() - 3723e3,
 };
 // Fila SIMULADA: materiais reais da paleta MVP64 (dados/seed/paleta_mvp64.json)
@@ -530,29 +555,27 @@ function telaTeclado() {
 }
 
 // ------------------------------------------------- testes de bancada (M_TESTES) ---
-// Fim de curso ao vivo (X=GPIO36, Y=35, Z=34) + jog manual dos 3 steppers +
+// Fim de curso ao vivo (X=GPIO36, Y=35) + jog manual dos 2 steppers da mesa +
 // o cartão GOTA (GPIO22, header PROBE — módulo LM393 do sensor de gotas).
 // Mesmo comportamento do firmware: jog para se encostar no fim de curso do
-// lado do homing (dir −), trava se houver fórmula em curso, mm pela
-// calibração da bancada 13/10 (1600 passos/mm — igual config.h).
-const TS_PASSOS = [10, 100, 1000];
-// %.2f do firmware (C) arredonda empate para o PAR (1000/1600 = 0,625 → "0.62");
-// toFixed do JS vai para o MAIOR ("0.63"). Paridade com o display do ESP32.
-function mmFmt(passos) {
-  const cent = passos / 16;                   // centésimos de mm (1600 passos/mm)
-  const baixo = Math.floor(cent), meio = cent - baixo;
-  let n = baixo;
-  if (meio > 0.5 || (meio === 0.5 && (baixo & 1))) n = baixo + 1;
-  return (n / 100).toFixed(2);
-}
+// LADO onde o fc está montado (HOMING_DIR_* do config.h), trava se houver
+// fórmula em curso. O Z saiu em 30/10; passos 500/1000 desde 03/11 (dono).
+const TS_PASSOS = [500, 1000];
+const TS_HOM_DIR = [1, 1]; // lado do fc por eixo (X +, Y + desde 30/10)
+// T.pos = contagem física (placa_595::posicao do firmware: vê todo passo e
+// nunca zera); T.cont = contador da tela (zera no fc). Com o centro achado os
+// cartões mostram T.pos − T.origem — o centro é (0,0).
+const tsPos = (i) => S.testes.centroOk ? S.testes.pos[i] - S.testes.origem[i] : S.testes.cont[i];
+function tsAndou(i, d) { S.testes.cont[i] += d; S.testes.pos[i] += d; }
 function telaTestes() {
+  $("corpo").className = "corpo ts";
   $("titulo").textContent = "Testes de bancada";
   $("tituloDir").textContent = "";
   const T = S.testes, travado = S.executando;
   const eixo = (i, nome) => `
     <div class="ts-eixo${T.eixo === i ? " sel" : ""}" onclick="tsSelEixo(${i})">
-      <span class="rot">${nome}</span><span class="fc${T.fc[i] ? " on" : ""}"></span>
-      <div class="cnt">${T.cont[i]}</div>
+      <span class="rot">${nome}${T.centroOk ? " (CENTRO)" : ""}</span><span class="fc${T.fc[i] ? " on" : ""}"></span>
+      <div class="cnt">${tsPos(i)}</div>
     </div>`;
   const gota = `
     <div class="ts-eixo gota" onclick="tsZeroPulsos()">
@@ -562,41 +585,469 @@ function telaTestes() {
     </div>`;
   const opt = (i) => `
     <div class="ts-opt${T.passo === i ? " sel" : ""}" onclick="tsSelPasso(${i})">${TS_PASSOS[i]}</div>`;
-  // 1600 passos/mm: medido na bancada 13/10 (1000 passos ≈ 0,5–0,6 mm) — igual config.h
-  const mm = (i) => i < 2 ? `${mmFmt(T.cont[i])} mm` : `${T.cont[i]} passos`;
+  const cinza = "filter:grayscale(1);pointer-events:none";
+  const ponto = (k) => `
+    <div class="acao" style="${T.centroOk && !travado ? "" : "filter:grayscale(1);opacity:.6"}" onclick="tsIrPontoToque(${k})">${TS_PONTOS[k].nome}</div>`;
+  // resultado da última busca do fc por eixo: passos do início até o zero
+  const mediu = T.cursoOk[0] || T.cursoOk[1] || T.curso[0] || T.curso[1];
+  const fcurso = (i, nome) => T.cursoOk[i]
+    ? `${nome} ${T.curso[i]} passos`
+    : `${nome} NAO achou`;
+  const cursoTxt = mediu
+    ? `ate o zero: ${fcurso(0, "X")} · ${fcurso(1, "Y")}`
+    : "";
+  const cursoErro = mediu && !(T.cursoOk[0] && T.cursoOk[1]);
   $("corpo").innerHTML = `
-    <div class="ts-eixos">${eixo(0, "X")}${eixo(1, "Y")}${eixo(2, "Z")}${gota}</div>
-    <div class="ts-linha"><span class="rotulo">PASSO</span>${opt(0)}${opt(1)}${opt(2)}</div>
+    <div class="ts-eixos">${eixo(0, "X")}${eixo(1, "Y")}${gota}</div>
+    <div class="ts-linha"><span class="rotulo">PASSO</span>${opt(0)}${opt(1)}<div class="ts-opt rot" style="${travado ? cinza : ""}" onclick="tsQuatroCantos()">4 CANTOS</div></div>
+    <div class="ts-curso">
+      <div class="acao zero" style="${travado ? "filter:grayscale(1);pointer-events:none" : ""}" onclick="tsAcharZero()">ACHAR ZERO</div>
+      <div class="acao okbt${T.rotinaFase === "ok" ? " espera" : ""}" data-ok onclick="tsOkToque()">OK</div>
+    </div>
+    <div class="ts-pontos">${[0, 1, 2, 3, 4].map(ponto).join("")}</div>
     <div class="ts-jog">
       <div class="acao primaria" style="${travado ? "filter:grayscale(1);pointer-events:none" : ""}" onclick="tsJog(-1)">−</div>
-      <div class="acao testar" style="${travado ? "filter:grayscale(1);pointer-events:none" : ""}" onclick="tsTestar()">TESTAR<small>50+50</small></div>
+      <div class="acao sp" onclick="tsGotas4Pontos()">3 GOTAS<small>4 pontos</small></div>
+      <div class="acao sp${T.spindle ? " on" : ""}" onclick="tsSpindle()">${T.spindle ? "DESLIGA" : "LIGA"}<small>spindle</small></div>
       <div class="acao primaria" style="${travado ? "filter:grayscale(1);pointer-events:none" : ""}" onclick="tsJog(1)">+</div>
     </div>
-    <div class="ts-mm">X ${mm(0)} · Y ${mm(1)} · Z ${mm(2)}</div>
-    <div class="rodape">${travado ? "dosando: jog travado" : "TESTAR: 50 ida + volta · tocar no GOTA zera pulsos"}</div>`;
+    <div class="rodape">${travado ? "dosando: jog travado" : T.msg
+      ? `<span style="color:var(--destaque)">${T.msg}</span>`
+      : T.bloq > 0
+      ? `<span style="color:var(--erro)">fc BLOQUEOU ${T.bloq} passos</span>`
+      : mediu ? (cursoErro ? `<span style="color:var(--erro)">${cursoTxt}</span>` : cursoTxt)
+      : "ACHAR ZERO: X, meio, Y, meio · tocar cancela"}</div>`;
 }
-function tsSelEixo(i) { S.testes.eixo = i; telaTestes(); }
-function tsSelPasso(i) { S.testes.passo = i; telaTestes(); }
+// qualquer interação fora da busca limpa a msg do rodapé (paridade com o
+// firmware: g_ts_msg limpa no entry do ts_processar_toque)
+function tsSelEixo(i) { S.testes.msg = ""; S.testes.eixo = i; telaTestes(); }
+function tsSelPasso(i) { S.testes.msg = ""; S.testes.passo = i; telaTestes(); }
 function tsJog(dir) {
   const T = S.testes;
+  T.msg = "";
   if (S.executando) return;             // fórmula em curso: travado
-  if (dir < 0 && T.fc[T.eixo]) return;  // encostou no fim de curso do lado do homing
-  T.cont[T.eixo] += dir * TS_PASSOS[T.passo];
+  if (dir === TS_HOM_DIR[T.eixo] && T.fc[T.eixo]) { // indo NA DIREÇÃO do fc
+    T.bloq = TS_PASSOS[T.passo];        // montado: guarda COME o jog inteiro —
+    if (S.menu === "testes") telaTestes();
+    return;                             // e a bandeira vermelha conta quantos
+  }                                     // (afastar sempre pode, p/ qualquer lado)
+  T.bloq = 0;
+  // com o centro achado o jog não passa dos limites (paridade com ts_jog)
+  let n = TS_PASSOS[T.passo], noLimite = false;
+  if (T.centroOk) {
+    const p = tsPos(T.eixo), lim = TS_LIM[T.eixo];
+    const cabe = dir > 0 ? lim[1] - p : p - lim[0];
+    if (cabe < n) { n = Math.max(cabe, 0); noLimite = true; }
+  }
+  tsAndou(T.eixo, dir * n);
+  if (noLimite) T.msg = `limite de ${T.eixo === 0 ? "X" : "Y"} (${tsPos(T.eixo)})`;
   telaTestes();
 }
+// limites em passos a partir do centro, [menos, mais] (MESA_LIM_* do config.h)
+const TS_LIM = [[-130000, 130000], [-240000, 220000]];
 function tsFim(i) { S.testes.fc[i] = !S.testes.fc[i]; if (S.menu === "testes") telaTestes(); }
-function tsZeroPulsos() { S.testes.pulsos = 0; if (S.menu === "testes") telaTestes(); }
+function tsZeroPulsos() { S.testes.msg = ""; S.testes.pulsos = 0; if (S.menu === "testes") telaTestes(); }
 function tsPulso(n = 1) { S.testes.pulsos += n; if (S.menu === "testes") telaTestes(); }
-// TESTAR: 50 passos ida, pausa, 50 volta (mesmos guardas do jog — travado
-// durante fórmula; a volta para no fim de curso do lado do homing)
-async function tsTestar() {
+// SPINDLE (dono 30/10) — paridade com ts_spindle do firmware (GPIO32, saída
+// TTL do header do laser). Não trava em fórmula: o DESLIGA tem que funcionar
+// sempre. O pulso de 2 s saiu em 03/11 (a rotina 4 PONTOS · 3 GOTAS tomou o lugar).
+function tsSpindle() {
   const T = S.testes;
+  T.spindle = !T.spindle;
+  T.msg = T.spindle ? "spindle LIGADO" : "spindle DESLIGADO";
+  telaTestes();
+}
+// Busca do fc (igual ts_buscar_fc do firmware — o motor do ACHAR ZERO; os
+// botões IR X / IR Y saíram em 03/11): anda no LADO
+// onde o fc está montado (TS_HOM_DIR — X e Y no + desde 30/10) até o fc
+// acender ou o limite, CONTANDO passos. Aqui o fc
+// é o botão externo ⊙ Fim de curso: a busca anda (lotes de TS_LOTE passos a
+// cada 100 ms — o ritmo do teto padrão do firmware) e a pessoa aperta o ⊙ do
+// eixo no meio. Achou = pausa de
+// "confirmando devagar" (no aparelho o firmware recua e re-aproxima de
+// verdade), rodapé mostra os passos e o contador do eixo zera (referência no
+// fc); não achou = para sem forçar (mesma regra do firmware). O fc é amostrado
+// ANTES do lote (igual o while do firmware: busca com o fc já apertado dá
+// curso 0). TOCAR NA TELA durante a busca CANCELA (9ª gravação 13/10, paridade com
+// ts_toque_cancela: a busca consome o toque — nenhum botão dispara — para
+// onde está e o rodapé mostra "busca CANCELADA").
+// Cap por EIXO = curso físico + 20 mm (10ª gravação, igual firmware:
+// MESA_CURSO_MAX_* do config.h × 3200 passos/mm). O flat 500000 antigo era o
+// DOBRO do curso do Y — fc invisível → busca moía o batende até o brownout.
+const TS_BUSCA_LIMITE = [832000, 544000]; // X: (240+20)mm · Y: (150+20)mm
+// Teto PADRÃO do seletor do firmware (04/11: "Tudo: suave + seletor", boot em
+// 5000 passos/s; 3000 desde a bancada de 04/11: "3000 ficou perfeito sem
+// barulho"). O proto NÃO tem seletor — os lotes das funções abaixo imitam
+// só o RITMO padrão em tempo real: tick de 100 ms × 3000/10 = 300 passos/lote.
+const TS_VEL_PADRAO = 3000;
+const TS_LOTE = TS_VEL_PADRAO / 10;
+function tsBuscarFc(i, fim) {
+  const T = S.testes;
+  if (S.executando) { fim && fim(false); return; } // fórmula em curso: aborta
+  if (T.buscando) return;                          // busca em curso: ignora
+  const id = ++T.buscaId;                          // token: cancelamento mata o tick pendente
+  T.buscando = true;
+  T.buscaEixo = i;
+  T.buscaN = 0;
+  T.buscaRotulo = "busca";
+  T.buscaXY = false;
+  T.bloq = 0;
+  T.msg = "";
+  let n = 0;
+  const nome = i === 0 ? "X" : "Y";
+  const hd = TS_HOM_DIR[i];
+  const redraw = (msg) => { T.msg = msg || ""; if (S.menu === "testes") telaTestes(); }; // saiu da tela: não pinta
+  const tick = () => {
+    if (T.buscaId !== id) return; // busca cancelada/trocada: o tick morre calado
+    if (T.fc[i]) {
+      if (n === 0) { // já acionado ANTES do 1º passo: curso 0 na hora, igual o
+        T.curso[i] = 0; T.cursoOk[i] = true; T.cont[i] = 0; T.buscando = false; // early-return do
+        T.msg = `fc ${nome} JA acionado (curso 0)`;  // firmware — e a msg explica a
+        if (S.menu === "testes") telaTestes();       // anomalia (pino preso)
+        fim && fim(true);
+        return;
+      }
+      redraw(`fc ${nome} - confirmando devagar...`);
+      setTimeout(() => {
+        if (T.buscaId !== id) return;
+        T.curso[i] = n; T.cursoOk[i] = true; T.cont[i] = 0; T.buscando = false;
+        redraw();
+        fim && fim(true);
+      }, 700);
+      return;
+    }
+    if (S.executando) { T.curso[i] = n; T.cursoOk[i] = false; T.buscando = false; redraw(); fim && fim(false); return; }
+    n += TS_LOTE; tsAndou(i, hd * TS_LOTE); T.buscaN = n;
+    // limite = cap por eixo: msg de FALHA persistente igual o firmware (vive
+    // até o próximo toque — redraw SEM argumento a apagava; revisão 10ª). O
+    // proto não simula o "NAO confirmou" (fc preso no recuo) — aqui a única
+    // falha é o limite. Firmware para EXATAMENTE no cap: o lote que estoura
+    // não conta inteiro (revisão 10ª).
+    if (n >= TS_BUSCA_LIMITE[i]) {
+      const parada = TS_BUSCA_LIMITE[i];
+      tsAndou(i, -hd * (n - parada));
+      n = parada; T.buscaN = n;
+      T.curso[i] = n; T.cursoOk[i] = false; T.buscando = false;
+      T.msg = `fc ${nome} NAO visto no limite (${n} passos)`;
+      redraw(T.msg); fim && fim(false); return;
+    }
+    redraw(`buscando fim de curso ${nome}... ${n}`); // progresso, igual o rodapé do firmware
+    setTimeout(tick, 100);
+  };
+  tick();
+}
+// Anda n passos no dir (paridade com ts_mover do firmware): lotes de TS_LOTE
+// a cada 100 ms (ritmo do teto padrão); tocar cancela ("<rotulo> X CANCELADO");
+// dose para calada; indo NA DIREÇÃO do fc, ele acender para tudo e o centro
+// deixa de valer.
+function tsMover(i, dir, n, rotulo, msg, fim) {
+  const T = S.testes;
+  if (S.executando) { fim && fim(false); return; }
+  if (T.buscando) return;
+  const id = ++T.buscaId, nome = i === 0 ? "X" : "Y";
+  T.buscando = true; T.buscaEixo = i; T.buscaN = 0; T.buscaRotulo = rotulo;
+  T.buscaXY = false;
+  T.msg = msg;
+  if (S.menu === "testes") telaTestes();
+  const tick = () => {
+    if (T.buscaId !== id) return; // cancelado: tsCancelarBusca pôs a msg
+    if (S.executando) { T.buscando = false; if (S.menu === "testes") telaTestes(); fim && fim(false); return; }
+    if (dir === TS_HOM_DIR[i] && T.fc[i]) {
+      T.buscando = false; T.centroOk = false;
+      T.msg = `fc ${nome} no caminho - ACHAR ZERO de novo`;
+      if (S.menu === "testes") telaTestes();
+      fim && fim(false); return;
+    }
+    if (T.buscaN >= n) { T.buscando = false; fim && fim(true); return; }
+    const d = Math.min(TS_LOTE, n - T.buscaN);
+    T.buscaN += d; tsAndou(i, dir * d);
+    if (S.menu === "testes") telaTestes();
+    setTimeout(tick, 100);
+  };
+  setTimeout(tick, 100);
+}
+// DIAGONAL (dono 04/11: "a maquina esta no meio/centro e eu peço pra ir ate
+// um ponto, digamos +x+y ela vai um eixo de cada vez, nao seria melhor ir
+// ao mesmo tempo os dois? tipo em diagonal?") — paridade com ts_mover_xy do
+// firmware: os DOIS eixos andam JUNTOS pela reta até o alvo. Aqui o lote é
+// PROPORCIONAL por tick (o eixo com menos passos anda menos em cada lote) —
+// os dois CHEGAM JUNTOS, com o total exato de passos em cada eixo. Mesmas
+// regras do tsMover: dose sai calada; tocar cancela ("ir XY CANCELADO");
+// fc aceso NA DIREÇÃO de um eixo que ainda tem passos a dar para tudo (o
+// centro deixa de valer). O n do cancelamento é o do eixo MESTRE (quem tem
+// mais passos), como no firmware.
+function tsMoverXY(alvo, msg, fim) {
+  const T = S.testes;
+  if (S.executando) { fim && fim(false); return; }
+  if (T.buscando) return;
+  const dx = alvo[0] - tsPos(0), dy = alvo[1] - tsPos(1);
+  if (dx === 0 && dy === 0) { fim && fim(true); return; }
+  const sinal = [dx > 0 ? 1 : -1, dy > 0 ? 1 : -1];
+  const dist = [Math.abs(dx), Math.abs(dy)];
+  const eixoM = dist[0] >= dist[1] ? 0 : 1; // mestre = quem tem mais passos
+  const n = dist[eixoM], nmen = dist[1 - eixoM];
+  const id = ++T.buscaId;
+  T.buscando = true; T.buscaXY = true; T.buscaEixo = eixoM; T.buscaN = 0;
+  T.buscaRotulo = "ir XY";
+  T.msg = msg;
+  if (S.menu === "testes") telaTestes();
+  let feitosMenor = 0;
+  const tick = () => {
+    if (T.buscaId !== id) return; // cancelado: tsCancelarBusca pôs a msg
+    if (S.executando) { T.buscando = false; if (S.menu === "testes") telaTestes(); fim && fim(false); return; }
+    // fc NA DIREÇÃO de um eixo com passos RESTANTES (mestre sempre tem; o
+    // menor só até acabar a sua cota): para tudo — igual o firmware
+    for (const i of [eixoM, 1 - eixoM]) {
+      const restam = i === eixoM ? n - T.buscaN : nmen - feitosMenor;
+      if (restam > 0 && sinal[i] === TS_HOM_DIR[i] && T.fc[i]) {
+        T.buscando = false; T.centroOk = false;
+        T.msg = `fc ${i === 0 ? "X" : "Y"} no caminho - ACHAR ZERO de novo`;
+        if (S.menu === "testes") telaTestes();
+        fim && fim(false); return;
+      }
+    }
+    if (T.buscaN >= n) { T.buscando = false; fim && fim(true); return; }
+    const lote = Math.min(TS_LOTE, n - T.buscaN);
+    // meta PROPORCIONAL do menor: arredonda o (mestre+lote)·nmen/n — o erro
+    // de arredondamento se corrige no próximo lote e o ÚLTIMO lote fecha nmen
+    const meta = Math.min(nmen, Math.round((T.buscaN + lote) * nmen / n));
+    tsAndou(eixoM, sinal[eixoM] * lote);
+    tsAndou(1 - eixoM, sinal[1 - eixoM] * (meta - feitosMenor));
+    feitosMenor = meta;
+    T.buscaN += lote;
+    if (S.menu === "testes") telaTestes();
+    setTimeout(tick, 100);
+  };
+  setTimeout(tick, 100);
+}
+// Meio de cada eixo em mm a partir do fc (MESA_MEIO_*_MM do config.h)
+const TS_MEIO_MM = [47.0, 87.6];
+function tsIrMeio(i, fim) {
+  tsMover(i, -TS_HOM_DIR[i], Math.round(TS_MEIO_MM[i] * 3200), "meio",
+          `${i === 0 ? "X" : "Y"} indo pro meio (${TS_MEIO_MM[i].toFixed(1)} mm)...`, fim);
+}
+// callback → promessa (o cancel nunca chama o callback: a cadeia morre ali)
+const tsP = (f) => new Promise((res) => f(res));
+// zero X → X ao meio → zero Y → Y ao meio = centro (0,0) — paridade com ts_zerar_e_centrar
+async function tsZerarECentrar() {
+  const T = S.testes;
+  if (S.executando) return false;
+  T.centroOk = false;
+  for (const i of [0, 1]) {
+    if (!(await tsP((fim) => tsBuscarFc(i, fim)))) return false;
+    if (!(await tsP((fim) => tsIrMeio(i, fim)))) return false;
+  }
+  T.origem = [T.pos[0], T.pos[1]]; T.cont = [0, 0]; T.centroOk = true;
+  return true;
+}
+// ACHAR ZERO (dono 30/10) — paridade com ts_achar_zero do firmware
+async function tsAcharZero() {
+  if (!(await tsZerarECentrar())) return;
+  S.testes.msg = "zero OK: X e Y no meio";
+  if (S.menu === "testes") telaTestes();
+}
+// Pontos em passos a partir do centro (MESA_LIM_* do config.h, dono 30/10)
+const TS_PONTOS = [
+  { nome: "X+Y+", x: 130000, y: 220000 }, { nome: "X+Y-", x: 130000, y: -240000 },
+  { nome: "MEIO", x: 0, y: 0 },
+  { nome: "X-Y+", x: -130000, y: 220000 }, { nome: "X-Y-", x: -130000, y: -240000 },
+];
+const TS_PASSEIO = [0, 1, 4, 3, 2]; // X+Y+ → X+Y- → X-Y- → X-Y+ → MEIO
+// Vai ao ponto NA DIAGONAL (04/11) — paridade com o ts_ir_xy novo: defesa de
+// limites primeiro ("fora dos limites" sem mexer em nada; os pontos daqui são
+// todos DENTRO, a checagem é só paridade) e os dois eixos andando juntos.
+async function tsIrPonto(k) {
+  const T = S.testes, p = TS_PONTOS[k];
+  if (!T.centroOk) { T.msg = "antes: ACHAR ZERO"; telaTestes(); return false; }
+  if (p.x < TS_LIM[0][0] || p.x > TS_LIM[0][1] || p.y < TS_LIM[1][0] || p.y > TS_LIM[1][1]) {
+    T.msg = "fora dos limites"; telaTestes(); return false;
+  }
+  return await tsP((fim) => tsMoverXY([p.x, p.y], `indo pra ${p.nome}...`, fim));
+}
+async function tsIrPontoToque(k) {
+  const T = S.testes;
+  T.msg = "";
   if (S.executando) return;
-  if (T.fc[T.eixo]) return;
-  T.cont[T.eixo] += 50; telaTestes();
-  await atraso(260);
-  if (T.fc[T.eixo]) { telaTestes(); return; }
-  T.cont[T.eixo] -= 50; telaTestes();
+  if (!(await tsIrPonto(k))) return;
+  T.msg = `em ${TS_PONTOS[k].nome}`;
+  if (S.menu === "testes") telaTestes();
+}
+// 4 CANTOS (dono 30/10) — paridade com ts_quatro_cantos: zero, centro, os 4
+// cantos pela borda e volta ao centro.
+async function tsQuatroCantos() {
+  const T = S.testes;
+  T.msg = "";
+  if (S.executando) return;
+  if (!(await tsZerarECentrar())) return;
+  for (const k of TS_PASSEIO) if (!(await tsIrPonto(k))) return;
+  T.msg = "4 CANTOS OK - no meio";
+  if (S.menu === "testes") telaTestes();
+}
+// 4 PONTOS · 3 GOTAS (dono 03/11: "queria uma funcao que passasse pelos 4
+// pontos e esperasse meu ok e ligasse o spiner até ter 3 gotas e dai passar
+// pro proximo ponto, coloque isso no teste ao invez de ter o 2s do spindle")
+// — paridade com ts_gotas_4_pontos do firmware. P1→P2→P3→P4: vai ao ponto
+// com o spindle DESLIGADO (a mesa anda desligada — adendo do dono: "depois
+// desligar antes de ir pro proximo ponto"), espera o OK, liga o spindle até
+// a barreira contar 3 gotas DAÍ (delta — zerar destruiria o número do cartão
+// GOTA), DESLIGA e segue; no fim volta ao MEIO. As gotas desta página são o
+// botão externo "＋ 1 gota". Teto de 30 s por ponto: sem gota = bomba/linha
+// seca ou sensor fora — parar em vez de molhar a mesa. TODA saída (3 gotas,
+// cancela, teto, dose) desliga o spindle. Fórmula no meio → sai calado
+// (regra de sempre). Mensagens idênticas às do firmware, letra por letra.
+const TS_SAIDAS = [ // SAIDA_P*_X/Y do config.h: 4 cantos da placa de cima
+  { nome: "P1", x: -114000, y: 205000 }, { nome: "P2", x: 115000, y: 205000 },
+  { nome: "P3", x: -113000, y: -176000 }, { nome: "P4", x: 115000, y: -176000 },
+];
+const TS_GOTAS_ALVO = 3;       // "até ter 3 gotas"
+const TS_GOTA_TETO_MS = 30000; // sem gota em 30 s = parou
+// o toque/Escape na espera do OK e no gotejar resolve aqui: DENTRO do OK
+// segue, FORA cancela (o firmware lê o driver de toque INTEIRO); fórmula
+// começando no meio → "dose": sai calado com o spindle desligado. Toda saída
+// do gotejar desliga o spindle ANTES de acordar a rotina (igual o ts_gotejar_3).
+function tsRotinaResponde(r) {
+  const T = S.testes;
+  if (!T.rotinaResponde) return;
+  if (S.executando) r = "dose";
+  const res = T.rotinaResponde;
+  T.rotinaResponde = null; T.rotinaFase = "";
+  T.spindle = false;
+  res(r);
+}
+// fim da rotina: mata ticks órfãos, desliga o spindle e pinta o rodapé
+// (msg vazia = dose: sai calado, como no firmware)
+function tsRotinaSai(id, msg) {
+  const T = S.testes;
+  if (T.rotinaId !== id) return; // rotina já terminou: nada a fazer
+  T.rotinaId++;                  // o tick do gotejar morre sozinho
+  T.rotinaFase = ""; T.rotinaAcorda = null;
+  T.spindle = false;             // toda saída desliga o spindle
+  if (msg) T.msg = msg;
+  if (S.menu === "testes") telaTestes();
+}
+// um trecho do IR da rotina: o mover comum deixa a promessa ÓRFÃ no cancel
+// (a cadeia morre ali) — a rotina precisa seguir acordada para pintar o
+// "4 PONTOS CANCELADO em P<n>" e desligar o spindle; o tsCancelarBusca chama
+// o rotinaAcorda depois de cancelar. 04/11: o trecho é a DIAGONAL
+// (tsMoverXY), como o ts_ir_xy do firmware.
+const tsRotinaMoverXY = (alvo, msg) => new Promise((res) => {
+  const T = S.testes;
+  T.rotinaAcorda = () => { T.rotinaCancelada = true; res(false); };
+  tsMoverXY(alvo, msg, (ok) => { T.rotinaAcorda = null; res(ok); });
+});
+// indo pro ponto NA DIAGONAL: dose sai calado, fc mantém a msg do mover,
+// toque → "4 PONTOS CANCELADO em P<n>" (voltando = "(voltando ao meio)")
+async function tsRotinaIr(p, voltando) {
+  const T = S.testes;
+  if (!(await tsRotinaMoverXY([p.x, p.y], `indo pra ${p.nome}...`))) {
+    if (T.rotinaCancelada)
+      tsRotinaSai(T.rotinaId, voltando ? "4 PONTOS CANCELADO (voltando ao meio)"
+                                       : `4 PONTOS CANCELADO em ${p.nome}`);
+    return false;
+  }
+  return true;
+}
+// espera o OK do dono: o botão acende VERDE e o rodapé explica; toque dentro
+// do OK segue, fora cancela. O cancelamento aqui não anda mesa — só sai.
+function tsRotinaEsperarOk(nome) {
+  return new Promise((res) => {
+    const T = S.testes;
+    T.rotinaFase = "ok";
+    T.msg = `${nome}: toque OK p/ gotejar · fora cancela`;
+    if (S.menu === "testes") telaTestes();
+    T.rotinaResponde = res;
+    const id = T.rotinaId;
+    const vigia = () => { // fórmula começando no meio da espera: sai calado
+      if (T.rotinaId !== id || T.rotinaFase !== "ok") return;
+      if (S.executando) { tsRotinaResponde("dose"); return; }
+      setTimeout(vigia, 100);
+    };
+    setTimeout(vigia, 100);
+  });
+}
+// goteja 3 gotas NO PONTO com o spindle LIGADO. Rodapé a cada gota — a
+// "3/3" NÃO é pintada (o firmware confere as 3 antes de pintar: para e
+// desliga na hora). Teto: 30 s sem gota (desde a última) → teto.
+function tsRotinaGotejar(nome) {
+  return new Promise((res) => {
+    const T = S.testes;
+    T.rotinaFase = "gotas";
+    T.rotinaResponde = res; // toque/Escape (cancela) e dose saem por aqui
+    T.spindle = true;
+    const base = T.pulsos, id = T.rotinaId;
+    let t0 = Date.now(); // o teto conta desde a ÚLTIMA gota (paridade com o firmware)
+    let pintadas = -1; // igual o firmware: a 1ª pintura é o "gotas 0/3..."
+    const tick = () => {
+      if (T.rotinaId !== id) return; // rotina já saiu: tick morre calado
+      if (S.executando) { tsRotinaResponde("dose"); return; }
+      const gotas = T.pulsos - base;
+      if (gotas >= TS_GOTAS_ALVO) { tsRotinaResponde("ok"); return; }
+      if (gotas !== pintadas) {
+        if (pintadas >= 0) t0 = Date.now(); // caiu gota: o teto recomeça
+        pintadas = gotas;
+        T.msg = `${nome}: gotas ${gotas}/${TS_GOTAS_ALVO}...`;
+        if (S.menu === "testes") telaTestes();
+      }
+      if (Date.now() - t0 >= TS_GOTA_TETO_MS) { tsRotinaResponde("teto"); return; }
+      setTimeout(tick, 100);
+    };
+    setTimeout(tick, 100);
+  });
+}
+// a rotina do botão "3 GOTAS": exige o centro achado (a MESMA recusa dos
+// pontos), spindle apagado na entrada e em toda saída
+async function tsGotas4Pontos() {
+  const T = S.testes;
+  T.msg = "";
+  if (S.executando) return; // fórmula em curso: travado, como o jog
+  if (!T.centroOk) { T.msg = "antes: ACHAR ZERO"; if (S.menu === "testes") telaTestes(); return; }
+  const id = ++T.rotinaId;
+  T.rotinaCancelada = false;
+  T.spindle = false; // LIGA aceso de antes? apaga: a mesa anda desligada
+  for (const p of TS_SAIDAS) {
+    if (!await tsRotinaIr(p)) return; // msg do fim já pintada (ou saída calada)
+    const espera = await tsRotinaEsperarOk(p.nome);
+    if (espera !== "ok") {
+      if (espera === "cancela") tsRotinaSai(id, `4 PONTOS CANCELADO em ${p.nome}`);
+      return; // cancela (msg acima) ou dose (calado): spindle já desligado
+    }
+    const gota = await tsRotinaGotejar(p.nome);
+    if (gota === "cancela") tsRotinaSai(id, `4 PONTOS CANCELADO em ${p.nome}`);
+    if (gota === "teto") tsRotinaSai(id, `${p.nome}: sem gota em 30 s - parou`);
+    if (gota !== "ok") return; // spindle desligado na saída do gotejar
+  }
+  if (!await tsRotinaIr({ nome: "MEIO", x: 0, y: 0 }, true)) return; // fim no MEIO
+  tsRotinaSai(id, "4 PONTOS OK - no meio");
+}
+// OK fora da rotina: consome o toque sem fazer nada (paridade com o hit-test
+// do firmware); DENTRO da espera o capture de #tela resolve antes deste onclick
+function tsOkToque() {}
+// Toque durante a busca = CANCELA (9ª gravação): para onde está, contador
+// honesto, rodapé "busca CANCELADA" — a msg vive até a próxima interação
+// (paridade: no firmware g_ts_msg também vive até o toque seguinte).
+// buscaId++ mata o tick pendente E o timeout de 700 ms do "confirmando
+// devagar": sem isso a busca RESSUSCITAVA ~100 ms depois do cancel e
+// terminava "com sucesso", engolindo o 1º clique de volta (zombie —
+// pego na revisão adversarial da 9ª gravação).
+function tsCancelarBusca() {
+  const T = S.testes;
+  if (!T.buscando) return;
+  const i = T.buscaEixo, n = T.buscaN;
+  T.buscando = false;
+  T.buscaId++; // guardas if (T.buscaId !== id) fazem o resto
+  if (T.buscaXY) { // diagonal (04/11): n = passos do MESTRE, como no firmware
+    T.buscaXY = false;
+    T.msg = `ir XY CANCELADO (${n} passos)`;
+  } else if (T.buscaRotulo !== "busca") { // meio/ir: o zero já achado continua valendo
+    T.msg = `${T.buscaRotulo} ${i === 0 ? "X" : "Y"} CANCELADO (${n} passos)`;
+  } else {
+    T.curso[i] = n; T.cursoOk[i] = false;
+    T.msg = `busca ${i === 0 ? "X" : "Y"} CANCELADA (${n} passos)`;
+  }
+  if (S.menu === "testes") telaTestes();
+  // a rotina 4 PONTOS · 3 GOTAS segue ACORDADA para pintar o "CANCELADO em
+  // P<n>" por cima desta msg (igual o firmware: ts_msg_rotina depois do mover)
+  if (T.rotinaAcorda) { const acorda = T.rotinaAcorda; T.rotinaAcorda = null; acorda(); }
 }
 
 // -------------------------------------------------------------- navegação ---
@@ -708,14 +1159,30 @@ addEventListener("keydown", (e) => {
     if (e.key === "Backspace") { tic(); return apagar(); }
     if (e.key.length === 1) { tic(); return digitar(e.key); }
   }
+  if (e.key === "Escape" && (S.testes.rotinaFase === "ok" || S.testes.rotinaFase === "gotas")) {
+    tic(); tsRotinaResponde("cancela"); return; // rotina 4 PONTOS: Esc = PARAR
+  }
+  if (e.key === "Escape" && S.testes.buscando) { tic(); tsCancelarBusca(); return; } // busca morre junto
   if (e.key === "Escape" && !["principal", "dose"].includes(S.menu)) { tic(); ir("principal"); }
 });
 // toque como no firmware: Status, Vínculo, Avisos, Dosagem e Testes voltam ao
 // menu com qualquer toque fora de botão; na Config, a barra ("‹ voltar") volta.
-$("corpo").addEventListener("click", (e) => {
+// DURANTE a busca do modo CURSO o toque CANCELA a busca — captura em #tela,
+// não só no corpo: o firmware lê o driver de toque INTEIRO, barra de título
+// incluída (revisão 9ª); roda antes dos onclick dos botões e os engole.
+$("tela").addEventListener("click", (e) => {
+  if (S.testes.buscando) { e.stopPropagation(); tsCancelarBusca(); return; }
+  // rotina 4 PONTOS: na espera do OK, DENTRO do OK segue e FORA cancela; no
+  // gotejar qualquer toque cancela (o firmware lê o driver INTEIRO, igual)
+  if (S.testes.rotinaFase === "ok") {
+    e.stopPropagation();
+    tsRotinaResponde(e.target.closest("[data-ok]") ? "ok" : "cancela");
+    return;
+  }
+  if (S.testes.rotinaFase === "gotas") { e.stopPropagation(); tsRotinaResponde("cancela"); return; }
   if (e.target.closest("[onclick]")) return;
   if (["status", "vinculo", "avisos", "dose", "testes"].includes(S.menu)) ir("principal");
-});
+}, true);
 document.querySelector(".barra-topo").addEventListener("click", () => { if (S.menu === "config") ir("principal"); });
 
 // boot

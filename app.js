@@ -71,7 +71,36 @@
 
   function marcarAba(qual) {
     abaAtual = qual;
-    for (const [nome, id] of [['novo', '#aba-novo'], ['receitas', '#aba-receitas'], ['mapa', '#aba-mapa'], ['imprimir', '#aba-imprimir']]) $(id).className = qual === nome ? '' : 'sec';
+    for (const [nome, id] of [['novo', '#aba-novo'], ['wizard', '#aba-wizard'], ['bancada', '#aba-bancada'], ['aprender', '#aba-aprender'], ['receitas', '#aba-receitas'],
+      ['imprimir', '#aba-imprimir']]) $(id).className = qual === nome ? '' : 'sec';
+  }
+
+  /* ABA WIZARD (docs/13 item 6): a pizza A–Z do concentrado montado à mão. O seletor de máquina e a aba "Minha máquina"
+   * saíram da navegação (decisão do dono, 17/12): compor() continua recebendo a máquina que popularMaquinas() escolhe. */
+  function telaWizard() {
+    ++vez;                                    // trocar de tela cancela um pedido que ainda esteja por aí
+    aberta = null;
+    marcarAba('wizard');
+    $('#hist').replaceChildren();
+    $('#tela').replaceChildren(Wizard.tela(db, app));
+  }
+
+  /* ABAS BANCADA e APRENDER (docs/13 itens 8–12): o vidro tocado entra no rascunho do Wizard; o acorde do Olfactionary troca
+   * o rascunho inteiro (com o aviso do que ficou de fora) — e o app vai para o Wizard. */
+  function telaBancada() {
+    ++vez;
+    aberta = null;
+    marcarAba('bancada');
+    $('#hist').replaceChildren();
+    $('#tela').replaceChildren(Bancada.tela(db, linha => { Wizard.adicionar(linha); telaWizard(); }));
+  }
+
+  function telaAprender() {
+    ++vez;
+    aberta = null;
+    marcarAba('aprender');
+    $('#hist').replaceChildren();
+    $('#tela').replaceChildren(Aprender.tela(db, (linhas, aviso) => { Wizard.carregar(linhas, aviso); telaWizard(); }));
   }
 
   async function popularMaquinas(preferida) {
@@ -194,6 +223,7 @@
       el('div', { class: 'barra' }, el('i', { style: 'width:' + f.pct + '%' })))),
     el('details', {}, el('summary', {}, 'Ingredientes'), ing));
     if (c.cuidados.length) box.append(blocoCuidados(c.cuidados, !!c.tecnico));
+    if (c.formula && Object.keys(c.formula).length > 1) box.append(blocoPares(Object.keys(c.formula).map(Number)));
     (c.faltando || []).forEach(f => box.append(el('p', { class: 'falta' },
       'Esta máquina não tem ' + f.nome + (f.equivalentes.length ? ' (parecidos que ela tem: ' + f.equivalentes.join(', ') + ')' : '') + '.')));
     c.escolhas.forEach(e => box.append(el('p', { class: 'dica' }, 'Você pode trocar em "' + e.item + '": ' + e.opcoes.join(', ') + '.')));
@@ -219,6 +249,25 @@
       ...lista.map(x => el('div', { class: 'cuidado ' + x.gravidade },
         el('b', {}, x.titulo), el('div', {}, x.texto), el('div', { class: 'dica' }, 'Na sua receita: ' + x.materiais.join(', ') + '. O que fazer: ' + x.dica),
         tecnico ? el('details', {}, el('summary', {}, 'Fontes (confiança ' + CONFIANCA[x.confianca] + ')'), el('ul', {}, ...x.fontes.map(fonte))) : '')));
+  }
+
+  /* Pares que somam / que brigam entre os ingredientes (docs/13 item 10): só apresentação, com a fonte de cada par. O arquivo
+   * de sinergias é buscado quando a pessoa abre o bloco (o cartão não espera por ele). Botão e não <details>: o cartão tem um
+   * <summary> só (Ingredientes), e é por ele que o resto do app conta as sugestões. */
+  function blocoPares(ids) {
+    const corpo = el('div', { class: 'pares', hidden: true });
+    const botao = el('button', { class: 'chip', 'aria-expanded': 'false', onclick: () => {
+      corpo.hidden = !corpo.hidden;
+      botao.setAttribute('aria-expanded', String(!corpo.hidden));
+      if (corpo.hidden || corpo.dataset.pronto) return;
+      corpo.replaceChildren(el('p', { class: 'dica' }, 'Abrindo…'));
+      Bancada.carregar('sinergias.json').then(sin => {
+        corpo.dataset.pronto = '1';
+        const pares = Bancada.paresPresentes(ids, sin, [...db.materiais.values()]);
+        corpo.replaceChildren(...Bancada.conteudoPares(pares, id => db.nome(id)));
+      }).catch(e => corpo.replaceChildren(el('p', { class: 'dica' }, 'Sem o arquivo de sinergias (' + e.message + '): conecte-se uma vez.')));
+    } }, 'Pares que somam e que brigam');
+    return el('div', { class: 'pares-receita' }, botao, corpo);
   }
 
   /* Modo técnico: o que o motor decidiu, em blocos que se leem; o JSON que a máquina recebe fica atrás de um botão, nunca na tela. */
@@ -1109,7 +1158,9 @@
         return { canal: l.canal, material: l.material, usar_g: l.usar_g, mg_gota: mg, solvente: !!(mat && mat.tipo_material === 'solvent') };
       });
       if (pend.length) {
-        msgs.textContent = 'Calibre antes de mandar — ' + pend.join('; ') + ' (Mapa da máquina → Calibrar este vidro).';
+        // A aba "Minha máquina" saiu em 17/12/2026 e a calibração morava nela: só dá para mandar o que já está calibrado.
+        msgs.textContent = 'Falta calibração — ' + pend.join('; ') + '. A tela de calibrar saiu junto com a aba "Minha máquina"; '
+          + 'esta versão só manda o que já estava calibrado.';
         return;
       }
       const url = Site.urlImprimir(ender, Site.pacoteDaMaquina(f.titulo + ' · ' + ml + ' ml', g, linhas));
@@ -1430,6 +1481,8 @@
       db = new Motor.Banco(cru);
       app = Motor.criar_app(db, guardar, undefined, propria);
       Imprimir.usar(Motor);                      // o módulo da aba Imprimir lê o motor (nada dele é escrito)
+      Wizard.usar(Motor, Bancada);               // idem o do Wizard (pyround da receita mínima) + os vidros/sinergias da bancada
+      Aprender.usar(Bancada);
     } catch {
       $('#tela').replaceChildren(el('div', { class: 'card erro' }, 'Não consegui carregar os dados do app. Conecte-se à internet uma vez para instalar.'));
       return;
@@ -1438,19 +1491,23 @@
     $('#maq').onchange = () => {
       maquina = $('#maq').value;
       lembrar.gravar(CHAVE_MAQUINA, maquina);
-      if (aberta !== null) abrir(aberta); else if (abaAtual === 'receitas') listar(); else if (abaAtual === 'mapa') telaMapa(); else if (abaAtual === 'imprimir') telaImprimir(); else { respostas = {}; passo(); }
+      if (aberta !== null) abrir(aberta); else if (abaAtual === 'receitas') listar(); else if (abaAtual === 'imprimir') telaImprimir(); else if (abaAtual === 'wizard') telaWizard();
+      else if (abaAtual === 'bancada') telaBancada(); else if (abaAtual === 'aprender') telaAprender(); else { respostas = {}; passo(); }
     };
     $('#tec').onchange = () => { if (aberta !== null) abrir(aberta); else if (candidatos.length) compor(usandoBiblio); };
     $('#aba-novo').onclick = () => { aberta = null; pai = null; passo(); };
+    $('#aba-wizard').onclick = telaWizard;
+    $('#aba-bancada').onclick = telaBancada;
+    $('#aba-aprender').onclick = telaAprender;
     $('#aba-receitas').onclick = listar;
-    $('#aba-mapa').onclick = telaMapa;
     $('#aba-imprimir').onclick = telaImprimir;
     $('#aba-acordes').onclick = () => { location.href = 'catalogo.html'; };   // o catálogo completo é uma página própria, ao lado do app
     $('#aba-escadas').onclick = () => { location.href = 'escadas.html'; };    // a escada de gotas também (mesma navegação do catálogo)
     $('#rodape').textContent = 'Para instalar no celular: menu do navegador → Adicionar à tela inicial. Dados ' + db.versao + '.';
     servico();
-    const alvo = new URLSearchParams(location.search).get('aba');            // o catálogo/escadas voltam pelo link (index.html?aba=receitas|mapa|imprimir)
-    if (alvo === 'receitas') listar(); else if (alvo === 'mapa') telaMapa(); else if (alvo === 'imprimir') telaImprimir(); else passo();
+    const alvo = new URLSearchParams(location.search).get('aba');            // o catálogo/escadas voltam pelo link (index.html?aba=receitas|wizard|bancada|aprender|imprimir)
+    if (alvo === 'receitas') listar(); else if (alvo === 'wizard') telaWizard(); else if (alvo === 'bancada') telaBancada(); else if (alvo === 'aprender') telaAprender();
+    else if (alvo === 'imprimir') telaImprimir(); else passo();   // ?aba=mapa caiu no "novo" com a saída da aba
   }
 
   iniciar();
