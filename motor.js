@@ -1230,6 +1230,9 @@
   const PADRAO_MAQUINA = { dose_minima_g: 0.02, tolerancia_pct: 2.0, tolerancia_g: 0.02, lote_max_g: 44.0 };   // os mesmos das máquinas do banco
   const MAX_CANAIS = 200;
 
+  /* Vidro novo do mapa (#192 item 1): diluição e volume começam VAZIOS — a pessoa informa; nada de 100% nem 30 ml. */
+  const canal_novo = canal => ({ canal, material_id: null, diluicao_pct: null, volume_atual_ml: null, densidade_g_ml: null });
+
   function limpar_mapa(bruto) {
     const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
     const canais = Array.isArray(bruto && bruto.canais) ? bruto.canais : [];
@@ -1266,7 +1269,8 @@
       else numeros.add(c.canal);
       if (!m) { erros.push(`${onde}: escolha o material.`); return; }
       if (!(c.diluicao_pct > 0 && c.diluicao_pct <= 100)) erros.push(`${onde}: a diluição tem de ficar entre 0 e 100%.`);
-      if (!(c.volume_atual_ml >= 0)) erros.push(`${onde}: informe o volume que há no vidro, em ml.`);
+      // null >= 0 é verdadeiro em JavaScript: o volume vazio tem de ser recusado como número ausente (#192 item 1)
+      if (!(typeof c.volume_atual_ml === 'number' && c.volume_atual_ml >= 0)) erros.push(`${onde}: informe o volume que há no vidro, em ml.`);
       if (c.densidade_g_ml !== null && !(c.densidade_g_ml >= 0.5 && c.densidade_g_ml <= 2)) erros.push(`${onde}: a densidade tem de ficar entre 0,5 e 2 g/ml (ou fique em branco).`);
       const par = c.material_id + '|' + c.diluicao_pct;
       if (pares.has(par)) erros.push(`${onde}: já existe outro vidro com este material nesta diluição.`);
@@ -1295,7 +1299,7 @@
 
   function sanear(r, agora) {
     if (!r || typeof r !== 'object' || typeof r.nome !== 'string' || !Array.isArray(r.itens)) return null;
-    // a NOTA pode não existir (fórmula exportada de acorde, anúncio do marketplace): "sem avaliação" é legítimo e nada se inventa.
+    // Uma fórmula exportada de acorde pode vir sem NOTA. Nesse caso, mostrar "sem avaliação".
     // Inválida (0, 6, 3.5, 'x') continua rejeitada — só a AUSÊNCIA passa.
     const nota = r.nota === undefined || r.nota === null ? null : r.nota;
     if (nota !== null && (!Number.isInteger(nota) || nota < 1 || nota > 5)) return null;
@@ -1519,7 +1523,7 @@
   }
 
   return {
-    Banco, ErroDeUso, Brief, criar_app, ID_PROPRIA,         // o que o app usa
+    Banco, ErroDeUso, Brief, criar_app, ID_PROPRIA, canal_novo,   // o que o app usa
     inventario, instanciar, parecidos_em, validar, traduzir_itens, compor, refinar, descrever, cuidados, capacidades, montar_brief, nome_curto,   // o que os testes de paridade chamam direto
     numeros: { soma, fixo, pyround, porcento, fmt_g },
   };

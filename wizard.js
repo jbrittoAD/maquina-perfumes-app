@@ -26,7 +26,8 @@
   const CHAVE = 'mp.wizard.v1';                          // o rascunho sobrevive ao recarregar; sem armazenamento, segue sem lembrar
   const TOL = 0.20, TRACO = 0.01, ATE = 3000;            // motor/receita_minima.py
   const OUTROS_PCT = 1.0;                                // fatia abaixo disso vira "outros" na pizza
-  const CONCENTRACAO_PADRAO = 20.0;                      // % do concentrado no perfume pronto (motor/wizard.py)
+  const CONCENTRACAO_PADRAO = 20.0;                      // % do concentrado no perfume pronto (motor/wizard.py): alvo EDP de rascunho novo
+  const ATALHOS_DIL = [10, 1, 50, 100];                  // atalhos da diluição: a pessoa escolhe um, nenhum vale sozinho (#192)
 
   class ErroDeUso extends Error {}
 
@@ -36,7 +37,7 @@
     gravar(valor) { memoria = valor; try { localStorage.setItem(CHAVE, JSON.stringify(valor)); } catch { /* sem armazenamento: o Wizard segue */ } },
   };
   let avisoPendente = null;                              // o que ficou de fora quando outra aba abriu algo no Wizard
-  const rascunhoVazio = () => ({ versao: 1, visao: 'frasco', concentracao: CONCENTRACAO_PADRAO, linhas: [] });
+  const rascunhoVazio = () => ({ versao: 2, visao: 'frasco', concentracao: CONCENTRACAO_PADRAO, linhas: [] });
   /* A Bancada acrescenta um vidro ao rascunho; o Aprender troca o rascunho inteiro por um acorde (com o aviso do que não entrou). */
   function adicionar(linha) {
     const r = lembrar.ler() || rascunhoVazio();
@@ -46,6 +47,49 @@
     lembrar.gravar({ ...(lembrar.ler() || rascunhoVazio()), linhas });
     avisoPendente = aviso || null;
   }
+  /* Linha que entra na conta: gotas digitadas E diluição do vidro anotada (> 0) E nada a reconfirmar. Uma linha sem
+   * diluição (material sem vidro, vidro sem diluição anotada) fica FORA da pizza, da pirâmide, da IFRA e da receita
+   * mínima até a pessoa escolher a diluição: um valor inventado (100% ou 10%) mudaria a proporção de material ativo
+   * sem avisar (revisão 2 da 3.3, achado 3; #192 item 1). `semDiluicao` e `aConfirmar` listam quem tem gotas e
+   * espera a pessoa; com qualquer um deles a composição é PARCIAL e nada conclui sobre ela (#192 item 4). */
+  const naConta = l => Number.isFinite(l.gotas) && l.dil > 0 && !l.reconfirmar && !l.reconfirmar_gotas;
+  function entradaDaConta(linhas) {
+    const comGotas = l => Number.isFinite(l.gotas) && l.gotas > 0;
+    const semDiluicao = linhas.filter(l => comGotas(l) && !(l.dil > 0));
+    const aConfirmar = linhas.filter(l => comGotas(l) && l.dil > 0 && (l.reconfirmar || l.reconfirmar_gotas));
+    return {
+      conta: linhas.filter(naConta),
+      gotas: linhas.map(l => (naConta(l) ? l.gotas : null)),
+      puros: linhas.map(l => (naConta(l) ? l.gotas * l.dil / 100 : null)),
+      semDiluicao, aConfirmar, parcial: semDiluicao.length + aConfirmar.length > 0,
+      // gotas ESTIMADAS (Duplas/Aprender, #192 rodada 2): a conta usa, mas nada certifica a IFRA sobre elas
+      estimadas: linhas.filter(l => naConta(l) && l.gotas_procedencia),
+    };
+  }
+
+  /* A diluição que a pessoa escolheu (digitada ou atalho): a origem passa a ser ela e a reconfirmação acaba. */
+  function definirDiluicao(l, valor) {
+    l.dil = valor > 0 ? valor : null;
+    l.dil_origem = l.dil ? 'usuario' : null;
+    delete l.reconfirmar;
+  }
+
+  /* Rascunho de antes do #192 (linha sem `dil_origem`): o app punha 10% no material sem vidro e 100% no que vinha do
+   * Aprender. Uma linha com 10 ou 100 que não bate com a diluição anotada do vidro dela pode ser esse valor presumido:
+   * fica com o número, marcada `reconfirmar`, e fora da conta até a pessoa confirmar. As GOTAS de uma linha antiga que
+   * veio de um vidro (Duplas e Aprender, convertidas por gota ≈ grama) também ficam, marcadas `reconfirmar_gotas`.
+   * Nada é apagado. */
+  function migrarLinha(l, vidroPorNome) {
+    if ('dil_origem' in l) return l;
+    const gotas = l.vidro && Number.isFinite(l.gotas) && !l.gotas_procedencia ? { reconfirmar_gotas: true } : {};
+    if (!(l.dil > 0)) return { ...l, dil: null, dil_origem: null, ...gotas };
+    const v = l.vidro ? vidroPorNome.get(l.vidro) : null;
+    if (v && v.dil_pct === l.dil) return { ...l, dil_origem: 'vidro', ...gotas };
+    if (l.dil === 10 || l.dil === 100) return { ...l, dil_origem: null, reconfirmar: true, ...gotas };
+    return { ...l, dil_origem: 'usuario', ...gotas };
+  }
+  const concentracaoValida = v => (Number(v) > 0 && Number(v) <= 100 ? Number(v) : null);
+
   let perfisDados = null;                                // cache do perfis.json (uma busca por sessão)
   async function carregarPerfis() {
     if (perfisDados) return perfisDados;
@@ -66,23 +110,29 @@
       if (!mat || lin.gotas === null || lin.gotas === undefined) continue;
       const puro = lin.gotas * lin.dil / 100.0;
       totalPuro += puro;
-      porId.set(lin.material_id, [mat, puro]);
+      const antes = porId.get(lin.material_id);           // material repetido (dois vidros, acorde + linha solta) SOMA
+      porId.set(lin.material_id, [mat, (antes ? antes[1] : 0.0) + puro]);
     }
 
     const frasco = new Map(), percebido = new Map();
     let totalComPerfil = 0.0, totalPercebido = 0.0;
-    const semPerfil = [], semImpacto = [];
+    const semPerfil = [], semImpacto = [], semPerfilComPeso = [];
     for (const [mat, puro] of porId.values()) {
       const perfil = perfis.materiais[String(mat.id)];
-      if (!perfil.abc.length) { semPerfil.push(mat.nome); continue; }
+      if (!perfil.abc.length) {
+        semPerfil.push(mat.nome);
+        if (puro > 0) semPerfilComPeso.push(mat.nome);   // com peso, o percebido fica indisponível: o resto não vira 100% da pizza (#192, revisão 3)
+        continue;
+      }
       totalComPerfil += puro;
-      let impacto = perfil.impacto;
-      if (impacto === null || impacto === undefined) { semImpacto.push(mat.nome); impacto = 100.0; }
-      const peso = puro * impacto / 100.0;
+      const impacto = perfil.impacto;
+      const temImpacto = impacto !== null && impacto !== undefined;   // sem impacto não vira 100: o percebido fica indisponível (#192)
+      if (!temImpacto) semImpacto.push(mat.nome);
+      const peso = temImpacto ? puro * impacto / 100.0 : 0.0;
       totalPercebido += peso;
       for (const [letra, pct] of perfil.abc) {
         frasco.set(letra, (frasco.get(letra) || 0.0) + puro * pct / 100.0);
-        percebido.set(letra, (percebido.get(letra) || 0.0) + peso * pct / 100.0);
+        if (temImpacto) percebido.set(letra, (percebido.get(letra) || 0.0) + peso * pct / 100.0);
       }
     }
     const ordenado = (letras, base) => base > 0
@@ -99,15 +149,20 @@
     for (const b of PIRAMIDE) piramide[b] = totalPuro > 0 ? porBanda.get(b) / totalPuro * 100.0 : null;
     piramide.sem_banda = totalPuro > 0 ? semBanda / totalPuro * 100.0 : null;
 
-    const acima = [], proibidos = [], naoConferido = [];
-    for (const [mat, puro] of porId.values()) {
+    // O limite vale por substância: ids diferentes com o mesmo CAS (Sandalore 195 e 217) somam antes do teste; sem CAS, vale o id.
+    // "Não conferido" também vale por substância (#180): o etanol em dois ids (542 e 10000, mesmo CAS) aparecia duas vezes.
+    const substancia = mat => mat.cas || 'id:' + mat.id;
+    const porSubstancia = new Map();
+    for (const [mat, puro] of porId.values()) porSubstancia.set(substancia(mat), (porSubstancia.get(substancia(mat)) || 0.0) + puro);
+    const acima = [], proibidos = [], naoConferido = [], avisadas = new Set(), citadas = new Set();
+    for (const [mat] of porId.values()) {
       const [status, limite] = mat.ifra;
       if (status === 'proibido') proibidos.push(mat.nome);
-      else if (status !== 'limite') naoConferido.push(mat.nome);
-      else {
-        const pct = puro / totalPuro * 100.0;
+      else if (status !== 'limite') { if (!citadas.has(substancia(mat))) { citadas.add(substancia(mat)); naoConferido.push(mat.nome); } }
+      else if (!avisadas.has(substancia(mat))) {
+        const pct = porSubstancia.get(substancia(mat)) / totalPuro * 100.0;
         const final = pct * concentracao / 100.0;
-        if (final > limite) acima.push([mat.nome, pct, final, limite]);
+        if (final > limite) { acima.push([mat.nome, pct, final, limite]); avisadas.add(substancia(mat)); }
       }
     }
 
@@ -117,8 +172,9 @@
 
     return {
       total_puro: totalPuro, total_com_perfil: totalComPerfil,
-      frasco: ordenado(frasco, totalComPerfil), percebido: ordenado(percebido, totalPercebido),
-      sem_perfil: semPerfil, sem_impacto: semImpacto, piramide, concentracao,
+      frasco: ordenado(frasco, totalComPerfil),
+      percebido: (semImpacto.length || semPerfilComPeso.length) ? null : ordenado(percebido, totalPercebido),
+      sem_perfil: semPerfil, sem_impacto: semImpacto, sem_perfil_com_peso: semPerfilComPeso, piramide, concentracao,
       ifra: { acima, proibidos, nao_conferido: naoConferido }, cuidados,
     };
   }
@@ -174,7 +230,21 @@
   }
 
   // ---------------------------------------------------------------- a tela
-  const fmt = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  // Abaixo de 1, até 3 algarismos significativos: 0,04% de material presente (e um limite de 0,01%) nunca viram "0%".
+  const fmt = n => Number(n).toLocaleString('pt-BR', Math.abs(n) >= 1 || n === 0 ? { maximumFractionDigits: 1 } : { maximumSignificantDigits: 3 });
+  /* O aviso da IFRA mostra o valor no perfume pronto com casas ATÉ DIVERGIR do limite (#180): com diferença
+   * menor que 0,05, o fmt de 1 casa arredonda os dois para o mesmo número e o aviso se contradiz ("1,2% …
+   * acima do limite (1,2%)", real 1,24). O limite segue como a fonte dá. Até 6 casas (abaixo de 1, até 9
+   * algarismos significativos) — gotas inteiras nunca precisam de tanto; se ainda assim não divergir, o fmt comum. */
+  function fmtAcima(x, limite) {
+    const alvo = fmt(limite);
+    if (Math.abs(x) >= 1 || x === 0) {
+      for (let p = 1; p <= 6; p++) { const s = Number(x).toLocaleString('pt-BR', { maximumFractionDigits: p }); if (s !== alvo) return s; }
+    } else {
+      for (let p = 3; p <= 9; p++) { const s = Number(x).toLocaleString('pt-BR', { maximumSignificantDigits: p }); if (s !== alvo) return s; }
+    }
+    return fmt(x);
+  }
 
   function el(t, a = {}, ...f) {
     const e = document.createElement(t);
@@ -246,7 +316,8 @@
       ? salvo.linhas.filter(l => l && Number.isInteger(l.material_id) && db.materiais.has(l.material_id))
       : [];
     let visao = salvo.visao === 'percebido' ? 'percebido' : 'frasco';
-    let concentracao = Number(salvo.concentracao) > 0 && Number(salvo.concentracao) <= 100 ? Number(salvo.concentracao) : CONCENTRACAO_PADRAO;
+    // Rascunho novo começa no alvo EDP (20%, editável); apagado pela pessoa, fica vazio: o 20% não volta sozinho (#192 item 4).
+    let concentracao = 'concentracao' in salvo ? concentracaoValida(salvo.concentracao) : CONCENTRACAO_PADRAO;
     let vidros = [], porMaterial = new Map(), sinergias = null, soVidros = false;
     const aviso = avisoPendente;
     avisoPendente = null;
@@ -258,10 +329,10 @@
     const listaLinhas = el('div');
     const resultado = el('div');
     const msg = el('div', { class: 'erro' });
-    const conc = el('input', { type: 'number', min: 0.1, max: 100, step: 'any', value: concentracao, 'aria-label': 'Concentração no perfume (%)',
-      oninput: () => { concentracao = Number(conc.value) > 0 && Number(conc.value) <= 100 ? Number(conc.value) : CONCENTRACAO_PADRAO; recompute(); } });
+    const conc = el('input', { type: 'number', min: 0.1, max: 100, step: 'any', value: concentracao === null ? '' : concentracao, 'aria-label': 'Concentração no perfume (%)',
+      oninput: () => { concentracao = concentracaoValida(conc.value); recompute(); } });
 
-    function gravar() { lembrar.gravar({ versao: 1, visao, concentracao, linhas }); }
+    function gravar() { lembrar.gravar({ versao: 2, visao, concentracao, linhas }); }
 
     function chipSelo(id) {
       const vs = porMaterial.get(id) || [];
@@ -273,15 +344,39 @@
       const perfil = perfisDados.materiais[String(l.material_id)] || { abc: [] };   // dados.json sem perfil: "em validação"
       const principal = perfil && perfil.abc.length ? perfil.abc[0][0] : null;
       const gotas = el('input', { type: 'number', min: 0, step: 1, value: l.gotas === null || l.gotas === undefined ? '' : l.gotas, 'aria-label': 'Gotas de ' + rotulo,
-        placeholder: 'gotas', oninput: () => { l.gotas = gotas.value === '' ? null : Number(gotas.value); gravar(); recompute(); } });
-      const dil = el('input', { type: 'number', min: 0.1, max: 100, step: 'any', value: l.dil, 'aria-label': 'Diluição do vidro de ' + rotulo,
-        oninput: () => { l.dil = dil.value === '' ? 10 : Number(dil.value); gravar(); recompute(); } });
+        placeholder: 'gotas', oninput: () => { l.gotas = gotas.value === '' ? null : Number(gotas.value); confirmarGotas(); } });
+      // a procedência da gota estimada (ou o pedido de reconfirmar gotas antigas) fica visível até a pessoa decidir as gotas
+      const estimada = el('div');
+      const desenharEstimada = () => estimada.replaceChildren(...(l.gotas_procedencia ? [el('p', { class: 'dica' }, l.gotas_procedencia.rotulo)] : []),
+        ...(l.reconfirmar_gotas ? [el('p', { class: 'falta' }, 'Rascunho antigo: confirme as ' + l.gotas + ' gotas (podem ter vindo da conversão antiga gota ≈ grama). Fora da conta até confirmar.'),
+          el('button', { onclick: confirmarGotas }, 'Confirmar ' + l.gotas + ' gotas')] : []));
+      function confirmarGotas() { delete l.gotas_procedencia; delete l.reconfirmar_gotas; desenharEstimada(); gravar(); recompute(); }
+      desenharEstimada();
+      const pendente = el('div');
+      const desenharPendente = () => pendente.replaceChildren(...pendenciaDaDiluicao(l, () => { dil.value = l.dil; desenharPendente(); gravar(); recompute(); }));
+      const dil = el('input', { type: 'number', min: 0.1, max: 100, step: 'any', value: l.dil > 0 ? l.dil : '', 'aria-label': 'Diluição do vidro de ' + rotulo,
+        placeholder: 'escolha', oninput: () => { definirDiluicao(l, dil.value === '' ? null : Number(dil.value)); desenharPendente(); gravar(); recompute(); } });
+      desenharPendente();
       return el('div', { class: 'vidro wizard-linha' },
         el('div', { class: 'linha' }, el('b', { style: 'flex:1' }, rotulo),
           principal ? el('span', { class: 'badge' }, principal) : el('span', { class: 'chip atencao' }, 'perfil em validação'), chipSelo(l.material_id),
+          Bancada ? Bancada.chipMaterialNovo(perfil) : '',
           el('button', { class: 'sec', onclick: () => { linhas = linhas.filter(x => x !== l); gravar(); desenharLinhas(); recompute(); } }, 'Remover')),
         el('div', { class: 'linha' }, el('label', { class: 'dica' }, 'Gotas ', gotas), el('label', { class: 'dica' }, 'Diluição do vidro % ', dil)),
-        ...conferencia(l.material_id));
+        estimada, pendente, ...conferencia(l.material_id));
+    }
+
+    /* Diluição vazia: atalhos 10/1/50/100% para a pessoa escolher. Rascunho antigo com 10 ou 100 sem procedência: o
+       número fica e a pessoa confirma (ou escolhe outro). Até lá a linha não entra na conta. */
+    function pendenciaDaDiluicao(l, escolheu) {
+      if (l.dil > 0 && !l.reconfirmar) return [];
+      const atalhos = ATALHOS_DIL.map(p => el('button', { class: 'sec', 'aria-label': 'Diluição ' + p + '%' + (p === 100 ? ' (puro)' : ''),
+        onclick: () => { definirDiluicao(l, p); escolheu(); } }, p === 100 ? '100% (puro)' : p + '%'));
+      if (l.reconfirmar) {
+        return [el('p', { class: 'falta' }, 'Rascunho antigo: confirme a diluição de ' + fmt(l.dil) + '% (o app presumia 10% ou 100%). Fora da conta até confirmar.'),
+          el('div', { class: 'linha' }, el('button', { onclick: () => { definirDiluicao(l, l.dil); escolheu(); } }, 'Confirmar ' + fmt(l.dil) + '%'), ...atalhos)];
+      }
+      return [el('div', { class: 'linha' }, el('span', { class: 'dica' }, 'Diluição: '), ...atalhos)];
     }
 
     /* Só a cópia privada do dono traz uma fonte externa de conferência no perfis.json (docs/13 item 13); o rótulo
@@ -303,7 +398,7 @@
       if (!linhas.length) listaLinhas.append(el('p', { class: 'dica' }, 'Adicione materiais e digite as gotas do seu vidro de cada um.'));
     }
 
-    /* Cada material com vidro vira UM achado por vidro (rótulo + diluição já preenchida); sem vidro, o material com 10%.
+    /* Cada material com vidro vira UM achado por vidro (rótulo + diluição anotada); sem vidro, o material com a diluição vazia.
      * "Só os meus vidros" lista só vidros — os sem material no banco aparecem, mas não entram (não há perfil para a conta). */
     function buscar() {
       msg.textContent = '';
@@ -330,7 +425,8 @@
         const nome = vidro ? vidro.nome : nomeDe(banco.id);
         const sub = vidro ? ['vidro ' + (vidro.dil || 'diluição não anotada'), banco ? banco.cas : 'não encontrado no banco'] : [banco.cas, banco.familia_canonica];
         return el('button', { disabled: !banco, onclick: () => {
-          linhas.push({ material_id: banco.id, gotas: null, dil: vidro && vidro.dil_pct ? vidro.dil_pct : 10, ...(vidro ? { vidro: vidro.nome } : {}) });
+          const dilVidro = vidro && vidro.dil_pct > 0 ? vidro.dil_pct : null;
+          linhas.push({ material_id: banco.id, gotas: null, dil: dilVidro, dil_origem: dilVidro ? 'vidro' : null, ...(vidro ? { vidro: vidro.nome } : {}) });
           busca.value = ''; achados.replaceChildren(); gravar(); desenharLinhas(); recompute();
         } }, nome, ' ', el('small', {}, sub.filter(Boolean).join(' · ')));
       });
@@ -340,10 +436,11 @@
 
     function receitaMinima(card) {
       const alvo = card.querySelector('.wizard-receita');
-      const contaveis = linhas.filter(l => l.gotas);
-      if (!contaveis.length) { alvo.replaceChildren(el('p', { class: 'dica' }, 'Digite as gotas de pelo menos um material primeiro.')); return; }
+      const ent = entradaDaConta(linhas);
+      if (!ent.conta.some(l => l.gotas)) { alvo.replaceChildren(el('p', { class: 'dica' }, 'Digite as gotas e a diluição de pelo menos um material primeiro.')); return; }
+      if (ent.parcial) { alvo.replaceChildren(el('p', { class: 'falta' }, 'Receita mínima só com todas as linhas na conta: ' + pendentes(ent) + '.')); return; }
       try {
-        const r = minima(linhas.map(l => l.gotas), linhas.map(l => (l.gotas === null ? null : l.gotas * l.dil / 100)));
+        const r = minima(ent.gotas, ent.puros);
         const tbody = linhas.map((l, i) => el('tr', {}, el('td', {}, l.vidro || nomeDe(l.material_id)),
           el('td', {}, r.gotas[i] === 'traço (palito)' ? 'traço (palito)' : r.gotas[i] === null ? '—' : String(r.gotas[i]))));
         alvo.replaceChildren(el('table', {},
@@ -369,38 +466,60 @@
     }
 
     function recompute() {
-      const modelo = calcular(perfisDados, dadosTela, linhas, concentracao);
+      const modelo = calcular(perfisDados, dadosTela, entradaDaConta(linhas).conta, concentracao);
       resultado.replaceChildren(...desenharResultado(modelo));
       desenharPares();
       gravar();
     }
 
+    const nomeDaLinha = l => l.vidro || nomeDe(l.material_id);
+    const pendentes = ent => [...(ent.semDiluicao.length ? ['falta a diluição de ' + ent.semDiluicao.map(nomeDaLinha).join(', ')] : []),
+      ...(ent.aConfirmar.length ? ['falta confirmar a diluição de ' + ent.aConfirmar.map(nomeDaLinha).join(', ')] : [])].join('; ');
+
     function desenharResultado(m) {
       const classes = perfisDados.classes;
       const bts = [['frasco', 'No frasco'], ['percebido', 'Percebido']].map(([id, rotulo]) =>
         el('button', { class: visao === id ? 'sel' : 'sec', onclick: () => { visao = id; recompute(); } }, rotulo));
-      if (!linhas.some(l => l.gotas)) {
+      const ent = entradaDaConta(linhas);
+      const avisoDil = ent.parcial ? [el('p', { class: 'falta' }, 'Composição parcial, fora da conta até você escolher: ' + pendentes(ent) + '.')] : [];
+      if (!ent.conta.some(l => l.gotas)) {
         return [el('div', { class: 'card' }, el('h2', {}, 'Pizza A–Z'), el('div', { class: 'linha notas' }, ...bts),
-          el('p', { class: 'dica' }, 'A pizza aparece quando você digitar as gotas.'))];
+          el('p', { class: 'dica' }, 'A pizza aparece quando você digitar as gotas e a diluição.'), ...avisoDil)];
       }
       const fatias = m[visao];
-      const { svg, legenda } = pizzaSvg(fatias, classes);
+      // Percebido sem o impacto de algum material COM PERFIL, ou com material SEM PERFIL mas com peso: a visão
+      // fica indisponível e diz quem falta — o resto não vira 100% da pizza (#192 itens 3 e 4, revisão 3 do App 7)
+      const faltaPercebido = [
+        ...(m.sem_impacto.length ? ['o impacto estimado de ' + m.sem_impacto.join(', ')] : []),
+        ...(m.sem_perfil_com_peso.length ? ['o perfil A–Z de ' + m.sem_perfil_com_peso.join(', ') + ' (com peso na fórmula)'] : []),
+      ];
+      const pizza = fatias === null
+        ? [el('p', { class: 'falta' }, 'Percebido indisponível: falta ' + faltaPercebido.join(' e ') + '. A visão “No frasco” continua.')]
+        : (({ svg, legenda }) => [svg, el('ul', { class: 'wizard-lendas' }, ...legenda)])(pizzaSvg(fatias, classes));
       const avisoPerfil = m.sem_perfil.length
-        ? [el('p', { class: 'falta' }, 'Fora da pizza (perfil A–Z em validação): ' + m.sem_perfil.join(', ') + '.')] : [];
-      const avisoImpacto = visao === 'percebido' && m.sem_impacto.length
-        ? [el('p', { class: 'dica' }, 'Sem impacto estimado (conta como 100): ' + m.sem_impacto.join(', ') + '.')] : [];
+        ? [el('p', { class: 'falta' }, 'Fora da pizza do frasco (perfil A–Z em validação): ' + m.sem_perfil.join(', ') + '.')] : [];
 
-      const barras = PIRAMIDE.map(b => el('div', {}, el('div', { class: 'fam' }, el('span', {}, ROTULO_PIRAMIDE[b]), el('span', {}, fmt(m.piramide[b] || 0) + '%')),
-        el('div', { class: 'barra' }, el('i', { style: 'width:' + (m.piramide[b] || 0) + '%' }))));
+      const barras = PIRAMIDE.map(b => el('div', {}, el('div', { class: 'fam' }, el('span', {}, ROTULO_PIRAMIDE[b]),
+        el('span', {}, m.piramide[b] === null ? '—' : fmt(m.piramide[b]) + '%')),
+        el('div', { class: 'barra' }, el('i', { style: 'width:' + (m.piramide[b] ?? 0) + '%' }))));
       const semBanda = m.piramide.sem_banda ? [el('p', { class: 'dica' }, fmt(m.piramide.sem_banda) + '% do concentrado é material sem banda na pirâmide.')] : [];
 
-      const ifraLinhas = [el('p', { class: 'dica' }, 'O limite da IFRA (Categoria 4) vale no perfume pronto: a conta usa a fatia de cada material no concentrado × '
-        + fmt(m.concentracao) + '% de concentrado no perfume.')];
-      for (const [nome, pct, final, limite] of m.ifra.acima) ifraLinhas.push(el('p', { class: 'alerta' }, nome + ': ' + fmt(pct) + '% do concentrado × '
-        + fmt(m.concentracao) + '% = ' + fmt(final) + '% no perfume pronto — acima do limite da IFRA (' + fmt(limite) + '%).'));
+      const semConc = m.concentracao === null;
+      const ifraLinhas = [semConc
+        ? el('p', { class: 'falta' }, 'Sem concentração no perfume: o limite da IFRA vale no perfume pronto, e a conta espera o número (20% é o alvo EDP).')
+        : el('p', { class: 'dica' }, 'O limite da IFRA (Categoria 4) vale no perfume pronto: a conta usa a fatia de cada material no concentrado × '
+          + fmt(m.concentracao) + '% de concentrado no perfume.')];
+      const est = ent.estimadas.length ? '≈ Estimado: ' : '';
+      if (est) ifraLinhas.push(el('p', { class: 'falta' }, '≈ Com gotas estimadas (' + ent.estimadas.map(nomeDaLinha).join(', ')
+        + '), a IFRA abaixo é estimada e não certifica nada. Digite as gotas que você pingou para conferir.'));
+      for (const [nome, pct, final, limite] of m.ifra.acima) ifraLinhas.push(el('p', { class: 'alerta' }, est + nome + ': ' + fmt(pct) + '% do concentrado × '
+        + fmt(m.concentracao) + '% = ' + fmtAcima(final, limite) + '% no perfume pronto — acima do limite da IFRA (' + fmt(limite) + '%).'));
       for (const nome of m.ifra.proibidos) ifraLinhas.push(el('p', { class: 'alerta' }, nome + ': proibido pela IFRA.'));
       if (m.ifra.nao_conferido.length) ifraLinhas.push(el('p', { class: 'dica' }, 'IFRA não conferido: ' + m.ifra.nao_conferido.join(', ') + '.'));
-      if (!m.ifra.acima.length && !m.ifra.proibidos.length) ifraLinhas.push(el('p', { class: 'ok' }, '✔ Nada acima dos limites da IFRA entre os materiais com limite.'));
+      if (ent.parcial) ifraLinhas.push(el('p', { class: 'falta' }, 'Composição parcial: a IFRA só conclui com todas as linhas na conta (' + pendentes(ent) + ').'));
+      else if (!semConc && !m.ifra.acima.length && !m.ifra.proibidos.length) ifraLinhas.push(est
+        ? el('p', { class: 'dica' }, est + 'nada acima dos limites da IFRA entre os materiais com limite (sem certificar).')
+        : el('p', { class: 'ok' }, '✔ Nada acima dos limites da IFRA entre os materiais com limite.'));
 
       const cuidados = m.cuidados.length ? m.cuidados.map(([regra, nomes]) => el('div', { class: 'cuidado atencao' },
         el('b', {}, 'Cuidado com a mistura (' + regra + ')'), el('div', {}, 'Materiais envolvidos: ' + nomes.join(', ') + '.'),
@@ -418,7 +537,7 @@
           el('p', { class: 'dica' }, visao === 'frasco'
             ? 'No frasco: a fatia de cada letra no material puro do mix (equivalente a ' + fmt(m.total_puro) + ' gotas de material puro).'
             : 'Percebido: o puro de cada linha ponderado pelo impacto estimado (Linalol = 100) — o que o nariz deve encontrar.'),
-          svg, el('ul', { class: 'wizard-lendas' }, ...legenda), ...avisoPerfil, ...avisoImpacto),
+          ...pizza, ...avisoDil, ...avisoPerfil),
         el('div', { class: 'card' }, el('h2', {}, 'Pirâmide'), ...barras, ...semBanda),
         el('div', { class: 'card' }, el('h2', {}, 'IFRA e cuidados'), ...ifraLinhas, ...cuidados, blocoPares),
         receita,
@@ -426,8 +545,8 @@
     }
 
     const cabecalho = el('div', { class: 'card' }, el('h2', {}, 'Wizard'),
-      el('p', { class: 'dica' }, 'Monte o concentrado na mão: busque o material, digite as gotas do seu vidro e a diluição dele (10% é o padrão; 100 é puro). '
-        + 'A pizza mostra as classes A–Z do mix; nada sai do aparelho.'),
+      el('p', { class: 'dica' }, 'Monte o concentrado na mão: busque o material, digite as gotas do seu vidro e a diluição dele (100% é puro). '
+        + 'Sem diluição anotada, a linha só entra na conta depois que você escolher uma. A pizza mostra as classes A–Z do mix; nada sai do aparelho.'),
       ...(aviso ? [el('p', { class: 'banner' }, aviso)] : []),
       busca, el('label', { class: 'dica' }, toggle, ' só os meus vidros'), achados, msg,
       el('label', { class: 'dica' }, 'Concentração no perfume (%) ', conc));
@@ -437,6 +556,8 @@
     Promise.all([carregarPerfis(), vidrosPromessa]).then(([, vd]) => {
       vidros = vd ? vd.vidros : [];
       porMaterial = Bancada ? Bancada.porMaterial(vidros) : new Map();
+      const vidroPorNome = new Map(vidros.map(v => [v.nome, v]));
+      linhas = linhas.map(l => migrarLinha(l, vidroPorNome));
       if (!vd) toggle.disabled = true;
       desenharLinhas();
       raiz.replaceChildren(cabecalho, listaLinhas, resultado);
@@ -449,5 +570,5 @@
     return raiz;
   }
 
-  return { usar, calcular, minima, tela, adicionar, carregar, carregarPerfis, TOL, TRACO, CONCENTRACAO_PADRAO, ErroDeUso };
+  return { usar, calcular, minima, entradaDaConta, definirDiluicao, migrarLinha, tela, adicionar, carregar, carregarPerfis, TOL, TRACO, CONCENTRACAO_PADRAO, ATALHOS_DIL, ErroDeUso };
 });

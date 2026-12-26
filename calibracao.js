@@ -98,7 +98,10 @@
     }
     out.passosDose = passosDaDose(dose_minima_mg, entrada.fator_mg_passo, entrada.desvio_mg_passo);
     const uso = material ? usoTipicoPct(material.uso_tipico_pct) : null;
-    if (uso) {
+    if (!(canal.diluicao_pct > 0)) {
+      out.usoTipico = null;
+      out.avisos.push('diluição do vidro não escolhida: o piso de 100 mg não é conferível');
+    } else if (uso) {
       out.usoTipico = { pct: uso.min, faixa: uso, dispensado_mg: r3(CONCENTRADO_G * 1000 * uso.min / 100 / (canal.diluicao_pct / 100)) };
       if (out.usoTipico.dispensado_mg < PISO_MG) out.avisos.push(AVISO_PISO);
     } else {

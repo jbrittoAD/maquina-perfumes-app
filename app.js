@@ -51,9 +51,9 @@
     gravar(mapa) { if (mapa === null) localStorage.removeItem(CHAVE_PROPRIA); else localStorage.setItem(CHAVE_PROPRIA, JSON.stringify(mapa)); },
   };
   const calibracao = Calibracao.criar(lembrar);               // massa por gota (pulso) e densidade medidas por canal (docs/11 §2)
-  const mkt = Site.marketplace(lembrar);                      // os anúncios que este aparelho conhece (SITE-2: começa vazio)
-  const vinc = Site.vinculos(lembrar);                        // máquinas vinculadas pelo QR da telinha (F0, docs/11 §1.6)
-  const ipMaq = Site.ipDaMaquina(lembrar);                    // onde a máquina está na rede local (SITE-3: mandar imprimir)
+  // O módulo Imprimir cuida do vínculo com a máquina.
+  const vinc = Imprimir.vinculos(lembrar);                   // máquinas vinculadas pelo QR da telinha (F0, docs/11 §1.6)
+  const ipMaq = Imprimir.ipDaMaquina(lembrar);               // onde a máquina está na rede local (SITE-3: mandar imprimir)
 
   async function api(rota, corpo) {
     if (PESADAS.has(rota)) await new Promise(r => setTimeout(r, 30));
@@ -250,8 +250,9 @@
   /* O que reage ou escurece na mistura (regras com fonte, motor/quimica.py). Só avisa; abre sozinho quando algo pede atenção e,
    * no modo técnico, mostra a fonte de cada regra com a citação literal. */
   function blocoCuidados(lista, tecnico) {
-    const fonte = f => el('li', {}, el('a', { href: f.url, target: '_blank', rel: 'noopener' }, new URL(f.url).hostname.replace(/^www\./, '')),
-      ' (visto em ' + f.visto_em.split('-').reverse().join('/') + '): “' + f.trecho + '”' + (f.nota ? ' — ' + f.nota : ''));
+    // fonte pelo NOME + data, sem link (adendo 18/12 + r5: a saída não traz URL de fonte fora da whitelist; o app não linka loja)
+    const fonte = f => el('li', {}, (f.fonte || (f.url ? new URL(f.url).hostname.replace(/^www\./, '') : '?'))
+      + ' (visto em ' + f.visto_em.split('-').reverse().join('/') + '): “' + f.trecho + '”' + (f.nota ? ' — ' + f.nota : ''));
     return el('details', { class: 'cuidados', open: lista.some(x => x.gravidade === 'atencao') },
       el('summary', {}, 'Cuidados com a mistura (' + lista.length + ')'),
       ...lista.map(x => el('div', { class: 'cuidado ' + x.gravidade },
@@ -611,11 +612,11 @@
     function linha(c) {
       const nome = el('div', { class: 'dica' }, c.material_id ? nomeDe(c.material_id) : 'escolha o material'), achados = el('div', { class: 'achados' });
       const calib = el('div');                                    // o bloco de calibração acompanha o que muda no vidro
-      const acab = el('div');                                     // e o aviso de reposição (decisão 13) idem
+      const acab = el('div');                                     // e o aviso de "acabando" idem
       const mudaAcab = () => {
-        const info = c.material_id ? Site.acabando(c) : null;
-        acab.replaceChildren(!info || !info.acabando ? '' : el('button', { class: 'chip atencao',
-          onclick: () => telaReposicao(c) }, 'acabando — ' + Site.textoAcabando(info) + ' · ver ofertas'));
+        const info = c.material_id ? Imprimir.acabando(c) : null;
+        // o aviso "acabando" fica só com o texto (adendo 18/12)
+        acab.replaceChildren(!info || !info.acabando ? '' : el('span', { class: 'chip atencao' }, 'acabando — ' + Imprimir.textoAcabando(info)));
       };
       const mudaCalib = () => { calib.replaceChildren(blocoCalibracao(c, dens => { c.densidade_g_ml = dens; desenharMapa(j); })); mudaAcab(); };
       mudaCalib();
@@ -628,14 +629,17 @@
       };
       const numero = (valor, passo, cb, rotulo, vazio) => el('input', { type: 'number', min: 0, step: passo, value: valor === null ? '' : valor, 'aria-label': rotulo, placeholder: vazio || '',
         onchange: ev => { cb(ev.target.value === '' ? null : Number(ev.target.value)); mudaCalib(); agendar(); } });
+      // vidro novo começa sem diluição: a pessoa escolhe (#192 item 1), e o mapa não salva até escolher
       const dil = el('select', { 'aria-label': 'Diluição do vidro ' + c.canal, onchange: ev => { c.diluicao_pct = Number(ev.target.value); mudaCalib(); agendar(); } },
-        ...[...new Set([...DILUICOES, c.diluicao_pct])].sort((a, b) => b - a).map(d => el('option', { value: d, selected: d === c.diluicao_pct }, fmt(d) + '%')));
+        ...(c.diluicao_pct === null ? [el('option', { value: '', selected: true, disabled: true }, 'escolha')] : []),
+        ...[...new Set([...DILUICOES, ...(c.diluicao_pct === null ? [] : [c.diluicao_pct])])].sort((a, b) => b - a)
+          .map(d => el('option', { value: d, selected: d === c.diluicao_pct }, fmt(d) + '%')));
       return el('div', { class: 'vidro' },
         el('div', { class: 'linha' }, el('b', {}, 'Vidro nº'), numero(c.canal, 1, v => { c.canal = v; }, 'Número do vidro'),
           el('button', { class: 'sec', style: 'margin-left:auto', onclick: () => { rascunho.canais = rascunho.canais.filter(x => x !== c); desenharMapa(j); } }, 'Remover')),
         nome, busca, achados,
         el('div', { class: 'linha' }, el('label', { class: 'dica' }, 'Diluição ', dil), el('label', { class: 'dica' }, 'Volume (ml) ',
-          numero(c.volume_atual_ml, 'any', v => { c.volume_atual_ml = v; }, 'Volume do vidro em ml')),
+          numero(c.volume_atual_ml, 'any', v => { c.volume_atual_ml = v; }, 'Volume do vidro em ml', 'quanto tem')),
         el('label', { class: 'dica' }, 'Densidade (g/ml, opcional) ', numero(c.densidade_g_ml, 'any', v => { c.densidade_g_ml = v; }, 'Densidade em g/ml', 'não sei'))),
         acab,
         calib,
@@ -673,7 +677,7 @@
       } }, 'Copiar'), el('button', { class: 'sec', onclick: () => { rascunho = { nome: 'Minha máquina', canais: [] }; desenharMapa(j); } }, 'Começar vazia'))),
     grade,
     el('div', { class: 'linha' }, el('button', { class: 'sec', onclick: () => {
-      rascunho.canais.push({ canal: proximoNumero(), material_id: null, diluicao_pct: 100, volume_atual_ml: 30, densidade_g_ml: null });
+      rascunho.canais.push(Motor.canal_novo(proximoNumero()));
       desenharMapa(j);
     } }, 'Adicionar vidro')),
     painel, msg,
@@ -820,13 +824,11 @@
   }
 
   // ---------------------------------------------------------------------------------------------- imprimir (docs/11 §1 — SITE-1, fluxo F1 local)
-  /* A primeira leva do site de compartilhamento, dentro do app: escolher uma fórmula que já existe (minhas receitas,
-   * acordes do banco, biblioteca), o volume do frasco e mandar imprimir — com o LOTE MÍNIMO (decisão 14) e a
-   * PRÉ-CHECAGEM de estoque (decisão 8) ANTES de habilitar o botão, e o arquivo .json da fórmula no fim (decisão 9).
-   * As contas novas estão no módulo Imprimir; aqui só se desenha e se pede ao motor. Este conteúdo acompanha a
-   * máquina: é grátis (decisão 10). Tudo local — a biblioteca baixa uma vez, como sempre. */
-  let imp = null, impFonte = 'acordes', impModo = 'imprimir';   // a escolha da aba ({ fonte, id, ml }), a lista aberta e se a fórmula escolhida vai IMPRIMIR ou virar ANÚNCIO
-  const brl = n => 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  /* Escolher uma fórmula que já existe (minhas receitas, acordes do banco, biblioteca), o volume do frasco e mandar
+   * imprimir — com o LOTE MÍNIMO (decisão 14) e a PRÉ-CHECAGEM de estoque (decisão 8) ANTES de habilitar o botão, e o
+   * arquivo .json da fórmula no fim (decisão 9). As contas estão no módulo Imprimir; aqui só se desenha e se pede ao
+   * motor. Tudo local — a biblioteca baixa uma vez, como sempre. Nada de venda ou comparto pago na aba (adendo 18/12). */
+  let imp = null, impFonte = 'acordes';                       // a escolha da aba ({ fonte, id, ml }) e a lista aberta
   const semAcento = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
   function telaImprimir() {
@@ -878,224 +880,20 @@
       }
       lista.replaceChildren(...itens.map(r => el('button', { onclick: () => {
           imp = { fonte: impFonte, id: r.id, ml: null };
-          if (impModo === 'publicar') telaPublicarFormula(); else telaImprimirFormula();
+          telaImprimirFormula();
         } },
         r.nome, ' ', el('small', {}, r.sub))));
     }
     t.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Imprimir'),
       el('p', { class: 'dica' }, 'Escolha um perfume ou acorde, o volume do frasco e mande a máquina dosar. O app confere os vidros antes de imprimir.'),
-      el('p', {}, el('span', { class: 'badge' }, Imprimir.GRATIS))),
       el('div', { class: 'card' }, el('h2', {}, 'O que imprimir'),
         el('div', { class: 'linha' }, ...chips), buscar, lista),
-      cartaoMarketplace());
+      el('p', { class: 'dica' }, el('a', { href: 'tela-esp.html' }, 'ver telinha da máquina'),
+        ' — o protótipo do que a tela do ESP32 mostra (vínculo, dosagem, avisos).')));
     desenhar();
-  }
-
-  /* O marketplace local (decisões 9/11/12/14): os anúncios que este aparelho conhece — publicados aqui ou importados de
-   * um arquivo .json. Começa VAZIO de propósito: nenhum anúncio fictício. Imprimir de anúncio entra no MESMO fluxo da
-   * SITE-1 (lote mínimo real contra a máquina local, pré-checagem, folha e export da fórmula); o preço da cópia escolhida
-   * aparece sem cobrança — o gateway é pendência. */
-  function cartaoMarketplace() {
-    const box = el('div', { class: 'card' }), msgs = el('span', { class: 'dica', role: 'status' });
-    const arquivo = el('input', { type: 'file', accept: 'application/json,.json', hidden: true });
-    arquivo.onchange = async () => {
-      msgs.textContent = '';
-      try {
-        const a = Site.importar(JSON.parse(await arquivo.files[0].text()), db);   // forma, materiais religados ao catálogo, id novo
-        mkt.adicionar(a);
-        aviso('Anúncio "' + a.nome + '" importado para o marketplace.', 5000);
-      } catch (e) { msgs.textContent = e instanceof SyntaxError ? 'Esse arquivo não é um anúncio.' : e.message; }
-      arquivo.value = '';
-      desenharMarketplace();
-    };
-    function desenharMarketplace() {
-      const anuncios = mkt.listar();
-      box.replaceChildren(el('h2', {}, 'Marketplace'),
-        el('p', { class: 'dica' }, 'Perfumes de outras pessoas para imprimir na sua máquina — quem compra recebe a fórmula junto. '
-          + 'Este marketplace é local: publica aqui ou importa um anúncio (.json) que alguém compartilhou.'),
-        ...(anuncios.length ? anuncios.map(cartaoAnuncio)
-          : [el('p', { class: 'dica' }, 'Nenhum anúncio ainda — o marketplace começa vazio. Publique um perfume seu ou importe o anúncio (.json) de alguém.')]),
-        el('div', { class: 'linha' },
-          el('button', { class: 'sec', onclick: () => { impModo = 'publicar'; telaPublicarFontes(); } }, 'Publicar anúncio'),
-          el('button', { class: 'sec', onclick: () => arquivo.click() }, 'Importar anúncio'), arquivo),
-        msgs,
-        el('p', { class: 'dica' }, el('a', { href: 'tela-esp.html' }, 'ver telinha da máquina'),
-          ' — o protótipo do que a tela do ESP32 mostra (vínculo, dosagem, avisos).'));
-    }
-    desenharMarketplace();
-    return box;
-  }
-
-  function cartaoAnuncio(a) {
-    let certeza = false;
-    const bRemover = el('button', { class: 'sec', onclick: () => {
-      if (!certeza) { certeza = true; bRemover.textContent = 'Toque de novo para remover'; bRemover.classList.add('ruim'); return; }
-      mkt.remover(a.id);
-      telaImprimirFontes();
-    } }, 'Remover');
-    return el('div', { class: 'vidro' },
-      el('div', { class: 'linha' }, el('h2', { style: 'margin:0;flex:1' }, a.nome),
-        el('span', { class: 'badge' }, Site.ehGratis(a) ? 'grátis — compartilhado' : Site.textoPreco(a))),
-      el('p', { class: 'dica' }, 'por ' + (a.autor || 'autor não assinado') + ' · '
-        + (Site.dataValida(a.criada_em) ? 'publicado em ' + data(a.criada_em) : 'sem data de publicação')),
-      ...(a.descricao ? [el('p', { class: 'dica' }, a.descricao)] : []),
-      ...(a.formula.piramide || []).map(n => el('p', { class: 'dica' }, el('b', {}, n.nivel + ': '), n.nomes.join(', '))),
-      el('p', { class: 'dica' }, el('span', { class: 'chip atencao' }, 'lote mínimo de referência ' + fmt(Imprimir.mlParaCima(a.lote_ref_ml || 0)) + ' ml'),
-        ' — na máquina de quem imprime pode mudar (as diluições dos vidros dela mudam o lote)'),
-      el('p', { class: 'dica' }, Site.TEXTO_SPLIT + '. ' + Site.TEXTO_GATEWAY + '.'),
-      el('div', { class: 'linha' },
-        el('button', { onclick: () => { imp = { fonte: 'anuncio', id: a.id, ml: null }; telaImprimirFormula(); } }, 'Imprimir'),
-        el('button', { class: 'sec', onclick: () => {
-          baixar('anuncio-' + semAcento(a.nome).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '.json',
-            JSON.stringify(Site.arquivo(a, db.versao), null, 1));
-        } }, 'Exportar anúncio (.json)'), bRemover));
-  }
-
-  /* A escolha de fórmula para PUBLICAR: a mesma lista da impressão, outro destino. */
-  function telaPublicarFontes() {
-    const minha = ++vez;
-    imp = null;
-    marcarAba('imprimir');
-    $('#hist').replaceChildren();
-    const t = $('#tela'), lista = el('div', { class: 'achados', style: 'margin-top:8px' });
-    const buscar = el('input', { type: 'search', placeholder: 'Buscar por nome…', 'aria-label': 'Buscar na lista de fórmulas', oninput: () => desenhar() });
-    const chips = [['receitas', 'Minhas receitas'], ['acordes', 'Acordes do banco'], ['biblioteca', 'Biblioteca']]
-      .map(([f, rotulo], i) => el('button', { class: impFonte === f ? '' : 'sec', onclick: () => { impFonte = f; chips.forEach((b, k) => b.className = k === i ? '' : 'sec'); desenhar(); } }, rotulo));
-    async function desenhar() {
-      const q = semAcento(buscar.value || '');
-      lista.replaceChildren(el('p', { class: 'dica' }, 'Carregando…'));
-      let itens = [];
-      try {
-        if (impFonte === 'receitas') {
-          itens = (await api('/api/receitas', {})).receitas
-            .filter(r => !q || semAcento(r.nome).includes(q))
-            .map(r => ({ id: r.id, nome: r.nome, sub: data(r.criada_em) }));
-        } else if (impFonte === 'acordes') {
-          itens = db.acordes_motor.filter(a => !q || semAcento(a.nome).includes(q))
-            .map(a => ({ id: a.id, nome: a.nome, sub: a.itens.filter(i => i.partes).length + ' ingredientes' }));
-        } else {
-          await carregarBiblioteca();
-          itens = (q.length < 2 ? [] : db.biblioteca.acordes.map((a, i) => ({ i, nome: a[1], tier: a[2] }))
-            .filter(a => semAcento(a.nome).includes(q)).slice(0, 30))
-            .map(a => ({ id: a.i, nome: a.nome, sub: 'biblioteca · qualidade ' + a.tier }));
-        }
-      } catch (e) {
-        if (minha !== vez) return;
-        lista.replaceChildren(el('p', { class: 'falta' }, 'Não consegui carregar esta lista: ' + e.message + '.'));
-        return;
-      }
-      if (minha !== vez) return;
-      if (!itens.length) {
-        lista.replaceChildren(el('p', { class: 'dica' }, impFonte === 'biblioteca' && q.length < 2
-          ? 'Digite ao menos 2 letras para buscar na biblioteca.' : 'Nada para publicar com essa busca.'));
-        return;
-      }
-      lista.replaceChildren(...itens.map(r => el('button', { onclick: () => { imp = { fonte: impFonte, id: r.id, ml: null }; telaPublicarFormula(); } },
-        r.nome, ' ', el('small', {}, r.sub))));
-    }
-    t.replaceChildren(el('div', { class: 'linha' }, el('button', { class: 'sec', onclick: telaImprimirFontes }, '← Imprimir')),
-      el('div', { class: 'card' }, el('h2', {}, 'Publicar no marketplace'),
-        el('p', { class: 'dica' }, 'Escolha a fórmula que vai virar anúncio — suas receitas, um acorde do banco ou da biblioteca.'),
-        el('div', { class: 'linha' }, ...chips), buscar, lista));
-    desenhar();
-  }
-
-  /* O formulário das decisões 3/11/14: preço inicial + por ml (pode ser zero), split 90/10 VISÍVEL, prévia da tabela
-   * 5..100 ml e o lote mínimo de REFERÊNCIA calculado contra a máquina ativa (aviso: na de quem imprime pode mudar). */
-  async function telaPublicarFormula() {
-    const minha = ++vez;
-    marcarAba('imprimir');
-    $('#hist').replaceChildren();
-    const t = $('#tela');
-    t.replaceChildren(el('div', { class: 'card' }, 'Preparando a fórmula…'));
-    let f;
-    try { f = await formulaImp(); } catch (e) {
-      if (minha !== vez) return;
-      t.replaceChildren(el('div', { class: 'linha' }, el('button', { class: 'sec', onclick: telaPublicarFontes }, '← Escolher outra fórmula')),
-        el('div', { class: 'card erro' }, e.message));
-      return;
-    }
-    if (minha !== vez) return;
-    if (f.impossivel) {
-      t.replaceChildren(el('div', { class: 'linha' }, el('button', { class: 'sec', onclick: telaPublicarFontes }, '← Escolher outra fórmula')),
-        el('div', { class: 'card' }, el('h2', {}, f.titulo), el('p', { class: 'falta' }, f.aviso)));
-      return;
-    }
-    const lote = Imprimir.loteMinimo(db, maquina, f.itens), loteRef = Imprimir.mlParaCima(lote.ml);   // a MESMA regra no formulário e no cartão
-    const massaRef = f.fonte === 'receitas' ? f.massa_final_g : 30 * Imprimir.DENSIDADE_DECLARADA;      // a fórmula do anúncio viaja num lote de referência de 30 ml
-    const maqRef = db.maquinas.get(maquina), mlMax = maqRef.lote_max_g / Imprimir.DENSIDADE_DECLARADA;   // o que a máquina de referência dosa num lote
-    const incompleta = (f.sumidos || []).length ? 'Esta receita tem material fora do catálogo deste app (' + f.sumidos.join(', ')
-      + '): publicada, sairia pela metade. Abra a receita numa versão do app que o conheça, ou escolha outra fórmula.' : '';
-    const msg = el('div', { class: 'erro' });
-    const nome = el('input', { type: 'text', value: f.titulo.slice(0, 80), 'aria-label': 'Nome do anúncio', style: 'width:100%' });
-    const descricao = el('textarea', { rows: 2, 'aria-label': 'Descrição', placeholder: 'O que quem cheirar vai encontrar (opcional)' });
-    const autor = el('input', { type: 'text', 'aria-label': 'Autor', placeholder: 'seu nome, como você quer assinar (livre — sem conta)', style: 'width:100%' });
-    const pInicial = el('input', { type: 'number', min: 0, step: 0.01, value: Site.PRECO_INICIAL_REF.toFixed(2), 'aria-label': 'Preço inicial (R$)' });
-    const pMl = el('input', { type: 'number', min: 0, step: 0.01, value: Site.PRECO_POR_ML_REF.toFixed(2), 'aria-label': 'Preço por ml adicional (R$)' });
-    const previaBox = el('div');
-    const curva = () => ({ preco_inicial: Site.lerPreco(pInicial.value, 'preço inicial'), preco_por_ml: Site.lerPreco(pMl.value, 'preço por ml adicional') });
-    function desenharPrevia() {
-      let linhas;
-      try {
-        linhas = Site.previa(curva(), Imprimir.VOLUMES_ML, mlMax);
-      } catch (e) { previaBox.replaceChildren(el('p', { class: 'falta' }, e.message)); return; }
-      const acima = linhas.filter(l => l.acima);
-      previaBox.replaceChildren(el('table', {},
-        el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Volume'), el('th', { scope: 'col' }, 'Preço da cópia'), el('th', { scope: 'col' }, 'Você recebe'))),
-        el('tbody', {}, ...linhas.map(l => el('tr', { class: l.acima ? 'acima-do-lote' : '' },
-          el('td', {}, l.ml + ' ml', ...(l.acima ? [el('small', { class: 'falta' }, ' ⚠ acima do lote')] : [])),
-          el('td', {}, brl(l.preco)), el('td', {}, brl(l.autor)))))),
-        ...(acima.length ? [el('p', { class: 'dica' }, '⚠ A ' + maqRef.nome + ' dosa até ' + fmt(mlMax) + ' ml por lote (' + fmt(maqRef.lote_max_g)
-          + ' g): de ' + acima[0].ml + ' ml para cima ela não imprime — quem comprar esses volumes precisa de máquina com lote maior.')] : []));
-    }
-    [pInicial, pMl].forEach(i => i.oninput = desenharPrevia);
-    desenharPrevia();
-    const publicar = el('button', { disabled: !!incompleta, onclick: () => {
-      msg.textContent = '';
-      try {
-        const precos = curva();                                  // vazio é erro com o nome do campo; zero só quando digitado
-        const anuncio = Site.criar({
-          formula: { titulo: f.titulo, massa_final_g: massaRef, concentracao_pct: f.concentracao_pct || null,
-            itens: f.itens.map(i => ({ id: i.material_id, cas: db.materiais.get(i.material_id).cas, nome: db.materiais.get(i.material_id).nome,
-              gramas: Motor.numeros.pyround(i.fracao * massaRef, 4) })),
-            piramide: Site.piramideDe(db, f.itens.map(i => ({ id: i.material_id }))) },
-          nome: nome.value, descricao: descricao.value, autor: autor.value,
-          preco_inicial: precos.preco_inicial, preco_por_ml: precos.preco_por_ml,
-          lote_ref_ml: loteRef, lote_ref_maquina: maqRef.nome,
-          criada_em: new Date().toISOString() });
-        mkt.adicionar(anuncio);
-        aviso('Anúncio publicado no marketplace local: ' + anuncio.nome + '.', 6000);
-        impModo = 'imprimir';
-        telaImprimirFontes();
-      } catch (e) { msg.textContent = e instanceof Site.ErroDeUso ? e.message : 'Não consegui publicar: ' + e.message; }
-    } }, 'Publicar');
-    t.replaceChildren(el('div', { class: 'linha' }, el('button', { class: 'sec', onclick: telaPublicarFontes }, '← Escolher outra fórmula')),
-      el('div', { class: 'card' }, el('h2', {}, 'Publicar no marketplace'),
-        el('p', { class: 'dica' }, 'Quem compra recebe a fórmula junto (sem DRM local) e imprime uma cópia de até 50 ml na própria máquina'
-          + ' — a ' + maqRef.nome + ' de hoje dosa até ' + fmt(mlMax) + ' ml por lote.'),
-        ...(incompleta ? [el('p', { class: 'falta' }, incompleta)] : []),
-        el('div', { class: 'linha' }, el('label', { class: 'dica' }, 'Nome ', nome)),
-        descricao,
-        el('div', { class: 'linha' }, el('label', { class: 'dica' }, 'Autor ', autor)),
-        el('div', { class: 'linha' }, el('label', { class: 'dica' }, 'Preço inicial (R$) ', pInicial),
-          el('label', { class: 'dica' }, 'Preço por ml adicional (R$) ', pMl)),
-        el('p', { class: 'dica' }, 'Valores iniciais: ' + Site.ROTULO_PRECO_REF + '. O preço pode ser ZERO — compartilhar.'),
-        el('p', { class: 'dica' }, el('b', {}, Site.TEXTO_SPLIT), '.'),
-        el('details', { open: true }, el('summary', {}, 'Prévia dos preços'), previaBox),
-        el('p', { class: 'dica' }, el('span', { class: 'chip atencao' }, 'lote mínimo de referência ' + fmt(loteRef) + ' ml'),
-          ' calculado contra a ' + maqRef.nome + ' — na máquina de quem imprime pode mudar (as diluições dos vidros dela mudam o lote).'),
-        msg,
-        el('div', { class: 'linha', style: 'margin-top:8px' }, publicar)));
   }
 
   async function formulaImp() {
-    if (imp.fonte === 'anuncio') {                             // a fórmula EMBUTIDA do anúncio (decisão 9): gramas sobre o lote de referência
-      const a = mkt.achar(imp.id);
-      if (!a) throw new Motor.ErroDeUso('anúncio não encontrado — ele pode ter sido removido');
-      const r = Site.religarItens(db, a.formula.itens);         // os ids do anúncio podem ser de outro dados.json: religa como as receitas
-      const f = Imprimir.daReceita(Object.fromEntries(r.itens.map(i => [i.id, i.gramas])), a.formula.massa_final_g, a.nome, null, {});
-      return { ...f, fonte: 'anuncio', anuncio: a, sumidos: r.sumidos };
-    }
     if (imp.fonte === 'receitas') {                            // o candidato do motor traz a fórmula religada e a massa (o resumo não traz)
       return Imprimir.daReceitaSalva(db, await api('/api/receita', { id: imp.id, maquina, tecnico: false }));
     }
@@ -1129,7 +927,6 @@
     const g = ml === null ? 0 : ml * Imprimir.DENSIDADE_DECLARADA;
     const pch = ml === null ? null : Imprimir.prechecagem(db, app, maquina, f, g, f.titulo);
     const msgs = el('span', { class: 'dica', role: 'status' });
-    const precoCopia = f.fonte === 'anuncio' && ml !== null && !Site.ehGratis(f.anuncio) ? Site.preco(f.anuncio, ml) : null;   // decisão 3: a curva do anúncio no volume escolhido
     const btFolha = el('button', { disabled: !pch || !pch.ok, title: pch && pch.bloqueios.length ? pch.bloqueios[0] : '',
       onclick: async () => {
         msgs.textContent = '';
@@ -1171,20 +968,15 @@
           + 'esta versão só manda o que já estava calibrado.';
         return;
       }
-      const url = Site.urlImprimir(ender, Site.pacoteDaMaquina(f.titulo + ' · ' + ml + ' ml', g, linhas));
+      const url = Imprimir.urlImprimir(ender, Imprimir.pacoteDaMaquina(f.titulo + ' · ' + ml + ' ml', g, linhas));
       window.open(url, '_blank', 'noopener');
       msgs.textContent = 'Abri a página da máquina (' + ender + ') numa aba nova: confira lá e toque em "Imprimir agora".';
     } }, 'Mandar para a máquina');
-    const rotFonte = { receitas: 'minha receita', acordes: 'acorde do banco', biblioteca: 'acorde da biblioteca', anuncio: 'anúncio do marketplace' }[f.fonte];
+    const rotFonte = { receitas: 'minha receita', acordes: 'acorde do banco', biblioteca: 'acorde da biblioteca' }[f.fonte];
     const porLote = sel.opcoes.find(o => o.desabilitada === 'lote'), porMaquina = sel.opcoes.find(o => o.desabilitada === 'maquina');
     t.replaceChildren(el('div', { class: 'linha' }, el('button', { class: 'sec', onclick: telaImprimirFontes }, '← Escolher outra fórmula')),
       el('div', { class: 'card' },
-        el('div', { class: 'linha' }, el('h2', { style: 'margin:0;flex:1' }, f.titulo), el('span', { class: 'badge' }, rotFonte),
-          f.fonte === 'anuncio' ? el('span', { class: 'badge' }, Site.ehGratis(f.anuncio) ? 'grátis — compartilhado' : Site.textoPreco(f.anuncio))
-            : el('span', { class: 'badge' }, 'grátis')),
-        ...(f.fonte === 'anuncio' ? [el('p', { class: 'dica' }, 'Anúncio de ' + (f.anuncio.autor || 'autor não assinado')
-          + ' · o anúncio declara lote mínimo de referência de ' + fmt(Imprimir.mlParaCima(f.anuncio.lote_ref_ml || 0))
-          + ' ml — na sua máquina vale o calculado abaixo, em "Volume do frasco".')] : []),
+        el('div', { class: 'linha' }, el('h2', { style: 'margin:0;flex:1' }, f.titulo), el('span', { class: 'badge' }, rotFonte)),
         el('table', {}, el('tbody', {}, ...f.itens.map(i => el('tr', {},
           el('td', {}, Motor.nome_curto(db.materiais.get(i.material_id).nome, 46)), el('td', {}, fmt(i.fracao * 100) + '%'))))),
         ...(f.concentracao_pct ? [el('p', { class: 'dica' }, 'Acorde dosado a ' + fmt(f.concentracao_pct)
@@ -1215,43 +1007,10 @@
         el('p', { class: 'dica' }, pch && pch.ok ? 'Tudo conferido: a folha traz a fórmula e a dosagem vidro por vidro; '
           + '"Mandar para a máquina" abre a página da máquina (mesma rede Wi-Fi) com esta dosagem.'
           : 'Os botões ligam quando a conferência acima passar.'),
-        ...(precoCopia !== null ? [el('p', {}, 'Preço desta cópia (' + ml + ' ml): ', el('b', {}, brl(precoCopia)),
-          el('span', { class: 'dica' }, ' — ' + Site.TEXTO_SPLIT + '; ' + Site.TEXTO_GATEWAY + '.'))] : []),
-        el('div', { class: 'linha' }, btFolha, btMaquina, btExportar,
-          f.fonte !== 'anuncio' ? el('button', { class: 'sec', onclick: () => { impModo = 'publicar'; telaPublicarFormula(); } }, 'Publicar no marketplace') : ''), msgs));
+        el('div', { class: 'linha' }, btFolha, btMaquina, btExportar, msgs)));
   }
 
-  // ------------------------------------------------------------------ reposição de químico (decisão 13, docs/11 §1.5.5)
-  /* Canal acabando → as ofertas REAIS da tabela `oferta` que o exportar_pwa.py traz no dados.json, com o link da
-   * loja — deep-link de carrinho Shopify quando a oferta tiver variante (a coleta ainda não traz: pendência).
-   * Compra manual, nada automático; sem oferta do material, o painel diz honestamente. */
-  function telaReposicao(c) {
-    const mat = c.material_id ? db.materiais.get(c.material_id) : null;
-    const voltar = el('button', { class: 'sec', onclick: telaMapa }, '← Voltar ao mapa');
-    if (!mat) {
-      $('#tela').replaceChildren(voltar, el('div', { class: 'card' }, el('h2', {}, 'Repor químico'),
-        el('p', { class: 'falta' }, 'Escolha o material deste vidro no mapa antes de ver ofertas.')));
-      return;
-    }
-    const info = Site.acabando(c), ofertas = Site.ofertasDo(cru, mat.id);
-    $('#tela').replaceChildren(voltar,
-      el('div', { class: 'card' }, el('h2', {}, 'Repor ' + mat.nome),
-        el('p', {}, el('span', { class: 'chip atencao' }, 'acabando'), ' ', Site.textoAcabando(info) + '.'),
-        info.teorico ? el('p', { class: 'dica' }, 'Estoque teórico: este vidro não tem densidade cadastrada — calibre o vidro para conferir em gramas.') : '',
-        el('p', { class: 'dica' }, 'Sugestão: 1 frasco. Compra manual — o app não fecha pedido nem paga por você; parceria formal com as lojas é pendência.'),
-        ...(ofertas.length > 1 ? [el('p', { class: 'dica' }, 'Ordem: em estoque primeiro; o preço só se compara por g ou por ml entre ofertas da mesma unidade e diluição — tamanhos diferentes não se comparam pelo preço do frasco.')] : []),
-        ...(ofertas.length ? ofertas.map(o => el('div', { class: 'vidro' },
-            el('div', { class: 'linha' }, el('b', { style: 'flex:1' }, o.loja),
-              o.estoque ? el('span', { class: 'chip ok' }, 'em estoque') : el('span', { class: 'chip atencao' }, 'estoque não conferido')),
-            el('p', { class: 'dica' }, [o.preco === null || o.preco === undefined ? null : 'preço visto: ' + brl(o.preco),
-              o.tamanho, o.por_unidade ? brl(o.por_unidade.valor) + '/' + o.por_unidade.unidade : null,
-              o.diluicao ? 'diluição ' + o.diluicao : null].filter(Boolean).join(' · ') || 'sem preço anotado na coleta'),
-            el('p', { class: 'dica' }, o.coletado_em ? 'visto em ' + o.coletado_em.slice(0, 10).split('-').reverse().join('/')   // a data da coleta: preço e estoque envelhecem
-              : 'data da coleta não registrada neste app — atualize-o para ver quando o preço foi visto'),
-            ...(o.url ? [el('div', { class: 'linha' }, el('a', { href: Site.carrinho(o), target: '_blank', rel: 'noopener' },
-              o.variante ? 'Comprar 1 frasco (carrinho ' + o.loja + ')' : 'Ver produto na ' + o.loja))] : [])))
-          : [el('p', { class: 'falta' }, 'Nenhuma loja da coleta tem oferta para este material ainda.')])));
-  }
+  // ------------------------------------------------- a tela de falta de insumo SAIU (adendo 18/12); o aviso "acabando" fica só com o texto
 
   // ------------------------------------------------------------------ vínculo da máquina (F0, docs/11 §1.2/§1.6)
   /* A telinha do ESP32 mostra o QR `perfume://vincular?d=<id>&c=<código>`; aqui se cola o código (ou escaneia o QR,
@@ -1266,7 +1025,7 @@
     const status = el('p', { class: 'dica', role: 'status' });
     function desenhar() {
       box.replaceChildren(el('h2', {}, 'Máquina vinculada'),
-        el('p', { class: 'dica' }, 'Cole o código que a telinha da máquina mostra (ou escaneie o QR). ' + Site.ESTADO_HONESTO + '.'),
+        el('p', { class: 'dica' }, 'Cole o código que a telinha da máquina mostra (ou escaneie o QR). ' + Imprimir.ESTADO_HONESTO + '.'),
         codigo, nome, msg,
         el('div', { class: 'linha', style: 'margin-top:6px' },
           el('button', { onclick: () => {
@@ -1325,10 +1084,10 @@
    * a página da própria máquina numa aba nova — ela mostra o estado. De página http (app servido na rede local) dá
    * para consultar GET /api/status direto, com timeout curto. Falha de rede é AVISO, nunca erro do app. */
   async function testarConexao(ipTexto, status) {
-    const ender = Site.enderecoDaMaquina(ipTexto);
+    const ender = Imprimir.enderecoDaMaquina(ipTexto);
     if (!ender) { status.className = 'falta'; status.textContent = 'Digite o IP que a telinha da máquina mostra (ex. 192.168.0.42).'; return; }
     if (location.protocol === 'https:') {
-      window.open(Site.urlDaMaquina(ender), '_blank', 'noopener');
+      window.open(Imprimir.urlDaMaquina(ender), '_blank', 'noopener');
       status.className = 'dica';
       status.textContent = 'Abri a página da máquina (' + ender + ') numa aba nova: se ela mostrar o estado, a conexão está boa. '
         + 'Este site é https e o navegador não deixa ele consultar a máquina direto — a página dela pode.';

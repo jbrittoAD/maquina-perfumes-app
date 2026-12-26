@@ -23,7 +23,7 @@
   const RESERVA_ESTOQUE = 0.05;            // a mesma do validador: a linha "não cobre" acompanha o bloqueio do motor
   const CONCENTRACAO_PADRAO = 15.0;        // o PADRAO do Brief do motor: acorde é CONCENTRADO — o motor dosaria 15% e completaria com etanol
   const COBERTURA_MIN = 0.8;               // a mesma do motor ao reduzir um acorde aos vidros da máquina
-  const GRATIS = 'Grátis — conteúdo que acompanha a máquina';                // decisão 10: catálogo/acordes/biblioteca/receitas acompanham a máquina
+  // adendo 18/12: sem valor monetário algum — a antiga chamada de valor zero saiu daqui
   const ESTOQUE_TEORICO = 'estoque teórico — vidro não calibrado';           // sem densidade no canal, nenhum número é inventado
 
   class ErroDeUso extends Error {}
@@ -105,7 +105,7 @@
 
   // ---------------------------------------------------------------------------------------------- as fórmulas das três fontes
   /* Receita salva: as gramas de ativo religadas pelo motor viram frações sobre a massa final — é o que escala para o lote.
-   * A massa final volta junto: é o lote de referência do anúncio publicado a partir da receita. `sumidos` = itens que não
+   * A massa final volta junto. `sumidos` = itens que não
    * religaram ao catálogo deste app (a fórmula ficaria incompleta — a pré-checagem bloqueia). */
   function daReceita(formula, massa_final_g, titulo, nota = null, respostas = {}) {
     const itens = Object.entries(formula).map(([id, g]) => ({ material_id: Number(id), fracao: g / massa_final_g }));
@@ -272,10 +272,126 @@
     };
   }
 
+  // ------------------------------------------------------------------ vínculo de máquina (F0) e pacote da rede local (SITE-3)
+  // O código de 6 dígitos usa o FNV-1a do firmware.
+  const CHAVE_VINCULOS = 'perfume.vinculos.v1';
+  const ESTADO_HONESTO = 'vínculo local — sincroniza quando o servidor existir (F0-nuvem pendente)';
+
+  function codigoVinculo(dispositivo) {
+    let h = 2166136261;
+    for (const b of new TextEncoder().encode(String(dispositivo))) { h ^= b; h = Math.imul(h, 16777619) >>> 0; }
+    return String(h % 1000000).padStart(6, '0');
+  }
+
+  function parseVinculo(texto) {
+    if (typeof texto !== 'string') return null;
+    const m = /^perfume:\/\/vincular\?([^\s#]+)/.exec(texto.trim());
+    if (!m) return null;
+    const params = new Map();
+    for (const par of m[1].split('&')) {
+      const [k, v = ''] = par.split('=');
+      params.set(k, v);
+    }
+    let d = params.get('d') || '', c = params.get('c') || '';
+    try { d = decodeURIComponent(d); c = decodeURIComponent(c); } catch { return null; }
+    if (!/^[A-Za-z0-9_-]{4,32}$/.test(d) || !/^\d{6}$/.test(c)) return null;
+    return { dispositivo: d, codigo: c };
+  }
+
+  function vinculos(lembrar) {
+    const ler = () => { try { const t = lembrar.ler(CHAVE_VINCULOS); const j = t ? JSON.parse(t) : []; return Array.isArray(j) ? j : []; } catch { return []; } };
+    return {
+      listar: ler,
+      vincular(texto, nome = '') {
+        const v = parseVinculo(texto);
+        if (!v) throw new ErroDeUso('não parece um código de vínculo (perfume://vincular?d=…&c=…)');
+        if (v.codigo !== codigoVinculo(v.dispositivo)) throw new ErroDeUso('o código não confere com este aparelho — confira os 6 dígitos na telinha');
+        const lista = ler();
+        if (lista.some(x => x.dispositivo === v.dispositivo)) throw new ErroDeUso('este aparelho já está vinculado');
+        const registro = { id: lista.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1, dispositivo: v.dispositivo, codigo: v.codigo,
+          nome: String(nome || '').trim().slice(0, 40) || 'Máquina ' + v.dispositivo.slice(-4), vinculado_em: new Date().toISOString() };
+        lista.unshift(registro);
+        lembrar.gravar(CHAVE_VINCULOS, JSON.stringify(lista));
+        return registro;
+      },
+      revogar(id) { lembrar.gravar(CHAVE_VINCULOS, JSON.stringify(ler().filter(x => x.id !== id))); },
+    };
+  }
+
+  /* A régua do "acabando": meio frasco pequeno (10 ml ≈ 8,3 g com densidade). O aviso fica só com o texto (adendo 18/12). */
+  const LIMIAR_ML = 10;
+  const LIMIAR_G = 8.3;
+
+  function acabando(canal) {
+    if (!canal || canal.volume_atual_ml === null || canal.volume_atual_ml === undefined || !(canal.volume_atual_ml >= 0)) return null;
+    const resta_g = canal.densidade_g_ml ? canal.densidade_g_ml * canal.volume_atual_ml : null;
+    const eh = resta_g !== null ? resta_g <= LIMIAR_G + 1e-9 : canal.volume_atual_ml <= LIMIAR_ML + 1e-9;
+    return { acabando: eh, resta_ml: canal.volume_atual_ml, resta_g: resta_g === null ? null : Math.round(resta_g * 10) / 10, teorico: resta_g === null };
+  }
+
+  const textoAcabando = info => info.resta_g !== null
+    ? `restam ~${info.resta_g.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} g no vidro`
+    : `restam ${info.resta_ml} ml (estoque declarado — calibre o vidro para conferir em gramas)`;
+
+  // ------------------------------------------------------------------ mandar imprimir na máquina da rede local (SITE-3)
+  const VERSAO_PACOTE = 2;
+  const CHAVE_IP = 'perfume.maquina.ip.v1';
+
+  const gotasDoAlvo = (gramas, mg_gota) => mg_gota > 0 ? Math.max(1, Math.round(gramas * 1000 / mg_gota)) : 0;
+
+  function pacoteDaMaquina(nome, massa_g, linhas) {
+    const itens = linhas.filter(l => l.usar_g > 0)
+      .map(l => {
+        const it = { canal: l.canal, nome: String(l.material), gramas: Math.round(l.usar_g * 10000) / 10000, mg_gota: l.mg_gota };
+        if (l.solvente) it.solvente = true; else it.gotas = gotasDoAlvo(l.usar_g, l.mg_gota);
+        return it;
+      });
+    if (!itens.length) throw new ErroDeUso('a fórmula não tem nada para dosar');
+    const semCal = itens.filter(i => !(i.mg_gota > 0));
+    if (semCal.length) throw new ErroDeUso('sem massa de gota calibrada: ' + semCal.map(i => i.nome + ' (canal ' + i.canal + ')').join(', ')
+      + ' — calibre o vidro em Mapa da máquina → Calibrar este vidro');
+    return { v: VERSAO_PACOTE, nome: String(nome || 'Fórmula').slice(0, 80), massa_g: Math.round(massa_g * 100) / 100, itens };
+  }
+
+  function codificarPacote(pacote) {
+    let bin = '';
+    for (const b of new TextEncoder().encode(JSON.stringify(pacote))) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodificarPacote(txt) {
+    const b64 = String(txt).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  }
+
+  function enderecoDaMaquina(texto) {
+    const t = String(texto || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/.exec(t);
+    if (!m || m.slice(1, 5).some(n => Number(n) > 255) || (m[5] && Number(m[5]) > 65535)) return null;
+    return t;
+  }
+  const urlDaMaquina = endereco => 'http://' + endereco + '/imprimir';
+  const urlImprimir = (endereco, pacote) => urlDaMaquina(endereco) + '#f=' + codificarPacote(pacote);
+
+  function ipDaMaquina(lembrar) {
+    return {
+      ler: () => enderecoDaMaquina(lembrar.ler(CHAVE_IP)),
+      gravar(texto) {
+        const e = enderecoDaMaquina(texto);
+        if (!e) throw new ErroDeUso('IP inválido — use o número que a telinha mostra, ex. 192.168.0.42');
+        lembrar.gravar(CHAVE_IP, e);
+        return e;
+      },
+    };
+  }
+
   return {
-    ErroDeUso, VOLUMES_ML, DENSIDADE_DECLARADA, GRATIS, ESTOQUE_TEORICO, CONCENTRACAO_PADRAO,
+    ErroDeUso, VOLUMES_ML, DENSIDADE_DECLARADA, ESTOQUE_TEORICO, CONCENTRACAO_PADRAO,
     usar(m) { M = m; },
     canalMaisDiluido, loteMinimo, explicacaoLote, seletor, avisoReferencia, mlParaCima,
     daReceita, daReceitaSalva, doAcorde, daBiblioteca, comoProduto, prechecagem, arquivoDaFormula,
+    CHAVE_VINCULOS, CHAVE_IP, ESTADO_HONESTO, VERSAO_PACOTE, LIMIAR_ML, LIMIAR_G,
+    codigoVinculo, parseVinculo, vinculos, acabando, textoAcabando,
+    pacoteDaMaquina, gotasDoAlvo, codificarPacote, decodificarPacote, enderecoDaMaquina, urlDaMaquina, urlImprimir, ipDaMaquina,
   };
 });

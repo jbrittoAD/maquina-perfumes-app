@@ -102,6 +102,12 @@
     return '';
   }
 
+  /* Item 16: material que entrou pela cadeia do material novo e o dono ainda não validou (perfis.json, status). */
+  const materialEmValidacao = perfil => Boolean(perfil && perfil.status === 'em_validacao');
+  function chipMaterialNovo(perfil) {
+    return materialEmValidacao(perfil) ? el('span', { class: 'chip atencao material-novo' }, 'material novo: em validação') : '';
+  }
+
   function chipFita(cor) {
     const hex = CORES_FITA[cor];
     return el('span', { class: 'chip fita' }, el('i', { class: 'fita-cor', style: 'background:' + (hex || 'transparent') }), cor);
@@ -120,8 +126,9 @@
   /* O conteúdo de "pares que somam / que brigam" (Wizard e cartão da receita): cada par com a fonte, e o aviso de hipótese. */
   function conteudoPares({ somam, brigam }, nomeDe) {
     const nomes = ids => ids.map(nomeDe).join(', ');
-    const fonteLink = f => el('li', {}, el('a', { href: f.url, target: '_blank', rel: 'noopener' }, new URL(f.url).hostname.replace(/^www\./, '')),
-      ' (visto em ' + f.visto_em.split('-').reverse().join('/') + '): “' + f.trecho + '”');
+    // fonte pelo NOME + data, sem link (adendo 18/12 + r5: a saída não traz URL de fonte fora da whitelist; loja não sai)
+    const fonteLink = f => el('li', {}, (f.fonte || (f.url ? new URL(f.url).hostname.replace(/^www\./, '') : '?'))
+      + ' (visto em ' + f.visto_em.split('-').reverse().join('/') + '): “' + f.trecho + '”');
     const brigas = brigam.map(b => el('div', { class: 'cuidado atencao par-briga' },
       el('b', {}, 'Brigam: ' + b.titulo), el('div', {}, nomes(b.a) + ' × ' + nomes(b.b) + ' (' + b.rotulos.join(' × ') + ').'),
       el('div', { class: 'dica' }, b.porque), el('details', {}, el('summary', {}, 'Fonte'), el('ul', {}, ...b.fonte.map(fonteLink)))));
@@ -141,6 +148,26 @@
       el('summary', {}, 'Pares que somam e que brigam (' + (pares.somam.length + pares.brigam.length) + ')'), ...conteudoPares(pares, nomeDe));
   }
 
+  /* Ensaios de amostra do ateliê (item 10, issue #64): o ensaios.json da saída --atelie traz os
+   * ensaios PUBLICADOS pela ponte que não têm vidro próprio — nunca entram no cartão de um vidro
+   * arbitrário. Na saída pública e na de desenvolvimento o arquivo não existe: a seção some. */
+  function linhaEnsaio(e) {
+    return (e.data || '').split('-').reverse().join('/') + ' — ' + (e.texto || ('nota ' + e.nota_0_3 + '/3 em ' + e.tempo + ' na ' + e.meio)) + ' (' + e.fonte + ')';
+  }
+
+  function secaoEnsaios(ensaios) {
+    return el('div', { class: 'card' }, el('h2', {}, 'Ensaios de amostra'),
+      el('p', { class: 'dica' }, 'Amostras do ateliê sem vidro próprio: o registro publicado pela ponte do Ateliê, com data, texto e fonte.'),
+      el('ul', {}, ...ensaios.map(e => el('li', {}, linhaEnsaio(e)))));
+  }
+
+  /* A linha que o vidro manda ao Wizard: a diluição anotada na etiqueta, ou vazia (o Wizard pede a escolha), nunca
+   * um valor presumido (#192 item 1). */
+  function linhaDoVidro(v, materialId) {
+    const dil = v.dil_pct > 0 ? v.dil_pct : null;
+    return { material_id: materialId, gotas: null, dil, dil_origem: dil ? 'vidro' : null, vidro: v.nome };
+  }
+
   // ---------------------------------------------------------------- a aba
   /* `db` é o Motor.Banco; `aoAdicionar(linha)` põe o vidro no Wizard e troca de aba. */
   function tela(db, aoAdicionar) {
@@ -150,7 +177,6 @@
       const lista = el('div', { class: 'bancada-lista' });
       const contagem = el('p', { class: 'dica' });
       const testados = vd.vidros.filter(v => v.selo === 'testado').length;
-
       function cartaoVidro(v) {
         const banco = v.material_id !== null && db.materiais.has(v.material_id) ? db.materiais.get(v.material_id) : null;
         const perfil = banco ? perfis.materiais[String(v.material_id)] : null;
@@ -162,9 +188,9 @@
         return el('div', { class: 'vidro bancada-vidro' },
           el('div', { class: 'linha' },
             el('button', { class: 'bancada-vidro-nome', disabled: !banco, 'aria-label': 'Pôr ' + v.nome + ' no Wizard',
-              onclick: () => aoAdicionar({ material_id: banco.id, gotas: null, dil: v.dil_pct || 10, vidro: v.nome }) },
+              onclick: () => aoAdicionar(linhaDoVidro(v, banco.id)) },
             el('b', {}, v.nome), ' ', el('small', {}, v.dil || 'diluição não anotada')),
-            chipSelo(v.selo)),
+            chipSelo(v.selo), chipMaterialNovo(perfil)),
           fitas.length ? el('div', { class: 'linha fitas' }, ...fitas) : '',
           !banco ? el('p', { class: 'falta' }, 'não encontrado no banco: não entra no Wizard')
             : perfil && perfil.abc.length ? miniBarra(perfil.abc, perfis.classes)
@@ -185,11 +211,15 @@
       filtro.oninput = desenhar;
       raiz.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Bancada'),
         el('p', { class: 'dica' }, 'Os vidros da bancada do autor, pelo nome da etiqueta, com a diluição e as fitas (pescoço = família, fundo = nota). '
-          + 'Toque num vidro para pôr no Wizard com a diluição já preenchida.'),
+          + 'Toque num vidro para pôr no Wizard com a diluição da etiqueta; sem diluição anotada, o Wizard pede que você escolha.'),
         el('p', { class: 'dica' }, testados + ' vidros têm “testado pelo nariz”: registro com data e fonte, nota pessoal da bancada do autor — não é regra. '
           + 'Os outros ficam “em validação”.'),
         filtro, contagem), lista);
       desenhar();
+      // Só o pacote do Ateliê com bancada anuncia este arquivo. A seção fica fora da lista filtrada.
+      if (vd.ensaios) carregar('ensaios.json').then(es => {
+        if (es.ensaios.length) raiz.append(secaoEnsaios(es.ensaios));
+      }).catch(() => raiz.append(el('p', { class: 'erro' }, 'Não consegui carregar os ensaios de amostra.')));
     }).catch(e => {
       raiz.replaceChildren(el('div', { class: 'card erro' }, 'Não consegui carregar os vidros (' + e.message + '). Conecte-se à internet uma vez para baixá-los.'),
         el('div', { class: 'linha' }, el('button', { onclick: () => location.reload() }, 'Tentar de novo')));
@@ -197,5 +227,5 @@
     return raiz;
   }
 
-  return { carregar, porMaterial, seloDe, filtrar, agrupar, paresPresentes, chipSelo, miniBarra, conteudoPares, blocoPares, tela, semAcento, CORES_FITA };
+  return { carregar, linhaDoVidro, porMaterial, seloDe, filtrar, agrupar, paresPresentes, chipSelo, materialEmValidacao, chipMaterialNovo, miniBarra, conteudoPares, blocoPares, tela, semAcento, CORES_FITA, linhaEnsaio };
 });

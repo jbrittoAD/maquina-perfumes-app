@@ -1,8 +1,11 @@
 /* Aba APRENDER (docs/13 itens 11–12): as 26 classes do ABC (cor, descrição, o vidro da bancada que melhor representa cada
  * letra, os termos do glossário que levam a ela) e os acordes do Olfactionary (caps. 26, 51, 64 e 67, CC BY-SA 4.0), cada um
- * com a fonte, os ingredientes ligados aos vidros e a receita mínima em gotas — com "abrir no Wizard".
+ * com a fonte, os ingredientes (em partes do capítulo) ligados aos vidros — com "abrir no Wizard".
  *
  * Os acordes moram aqui (e não na Bancada) porque são conteúdo de curso com crédito; a Bancada é o inventário.
+ * As partes do capítulo são em PESO. Só viram gotas ESTIMADAS quando o pacote traz a receita com a procedência
+ * (`receita.estimativa`: a contagem do dono, 140 gotas em 5 ml, acorde completo e todos os vidros em etanol a 1%, 10%
+ * ou 50% — #192, rodada 2). Sem ela, nada de gota ≈ grama: o acorde vai ao Wizard com os vidros e as gotas vazias.
  * Referência de classe = o vidro com perfil de MAIOR % naquela letra; letra sem vidro diz isso, nada é inventado.
  */
 (function (raiz, fabrica) {
@@ -27,6 +30,11 @@
   }
   const fmt = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const gotas = n => n + (n === 1 ? ' gota' : ' gotas');
+  const SEM_CONVERSAO = 'o capítulo dá partes em peso e o pacote não traz a procedência da gota estimada';
+  /* A receita em gotas que vale: só a estimada com procedência. Receita de pacote antigo (gota ≈ grama) é ignorada. */
+  const receitaEstimada = a => (a.receita && Array.isArray(a.receita.gotas) && a.receita.estimativa ? a.receita : null);
+  const rotuloDa = (r, vidros) => r.estimativa.rotulo
+    + (r.vidros.some(n => (vidros.get(n) || {}).dil_pct === 50) ? ' ' + r.estimativa.rotulo_50 : '');
 
   // ---------------------------------------------------------------- funções puras (testadas em bancada.test.mjs)
   /* Para cada letra, os vidros com perfil ordenados pela % daquela letra (maior primeiro; empate pelo nome). */
@@ -57,21 +65,36 @@
     return [...letras].sort();
   }
 
-  /* O que vai para o Wizard: os vidros do acorde que têm material no banco, com as gotas da receita mínima ("traço" fica
-   * sem gotas digitadas); o resto é listado como fora. */
+  /* O que vai para o Wizard: os vidros do acorde que têm material no banco, com a diluição anotada do vidro (ou vazia) e
+   * as gotas da receita ESTIMADA com a procedência gravada na linha; sem receita estimada, sem gotas. O resto é listado
+   * como fora. `semDiluicao` nomeia os vidros cuja diluição a pessoa precisa escolher no Wizard. */
   function linhasParaWizard(acorde, porNome) {
-    const linhas = [], fora = [];
-    const gotas = acorde.receita && acorde.receita.gotas ? new Map(acorde.receita.vidros.map((v, i) => [v, acorde.receita.gotas[i]])) : new Map();
+    const linhas = [], fora = [], semDiluicao = [];
+    const r = receitaEstimada(acorde);
+    const proc = r ? { ...r.estimativa, rotulo: rotuloDa(r, porNome) } : null;
     for (const it of acorde.itens || []) {
       const v = it.vidro && porNome.get(it.vidro);
       if (v && v.material_id !== null) {
-        const g = gotas.get(it.vidro);
-        linhas.push({ material_id: v.material_id, gotas: Number.isInteger(g) ? g : null, dil: v.dil_pct || 100, vidro: v.nome });
+        const dil = v.dil_pct > 0 ? v.dil_pct : null;
+        if (!dil) semDiluicao.push(v.nome);
+        const g = r ? r.gotas[r.vidros.indexOf(v.nome)] : undefined;
+        linhas.push({ material_id: v.material_id, gotas: Number.isInteger(g) ? g : null, dil, dil_origem: dil ? 'vidro' : null, vidro: v.nome,
+          ...(Number.isInteger(g) ? { gotas_procedencia: proc } : {}) });
       } else {
         fora.push(it.vidro ? it.vidro + ' (vidro sem material no banco)' : it.nome_pt + (it.tipo === 'classe' ? ' (genérico)' : ' (sem vidro)'));
       }
     }
-    return { linhas, fora };
+    return { linhas, fora, semDiluicao };
+  }
+
+  /* O aviso que o Wizard mostra quando o acorde abre: de onde veio, o que ficou de fora e o que falta escolher. */
+  function avisoDoWizard(acorde, p) {
+    const est = p.linhas.find(l => l.gotas_procedencia);
+    return 'Acorde “' + acorde.nome + '” (Olfactionary, cap. ' + acorde.capitulo + ') aberto no Wizard'
+      + (est ? ', com gotas estimadas. ' + est.gotas_procedencia.rotulo
+        : ', sem gotas: ' + (acorde.sem_receita || SEM_CONVERSAO) + '.')
+      + (p.fora.length ? ' Ficaram de fora: ' + p.fora.join(', ') + '.' : '')
+      + (p.semDiluicao.length ? ' Escolha a diluição de: ' + p.semDiluicao.join(', ') + '.' : '');
   }
 
   // ---------------------------------------------------------------- a aba
@@ -106,25 +129,26 @@
         const tabela = a.itens ? el('table', {}, el('tbody', {}, ...a.itens.map(it => el('tr', {},
           el('td', {}, it.nome_pt + (it.traco_no_capitulo ? ' (traço)' : ''), it.observacao ? el('div', { class: 'dica' }, it.observacao) : ''),
           el('td', {}, fmt(it.partes) + '%'), el('td', { class: 'dica' }, estado(it)))))) : '';
-        let receita;
-        if (a.faixa) receita = el('p', { class: 'dica' }, 'Sem receita: ' + a.sem_receita + '.');
-        else if (!a.receita) receita = el('p', { class: 'falta' }, 'Sem receita mínima: ' + a.sem_receita + '.');
-        else if (a.receita.erro) receita = el('p', { class: 'falta' }, 'Sem receita mínima: ' + a.receita.erro + '.');
-        else receita = el('table', { class: 'olf-receita' }, el('tbody', {}, ...a.receita.vidros.map((v, i) => el('tr', {}, el('td', {}, v),
-          el('td', {}, Number.isInteger(a.receita.gotas[i]) ? gotas(a.receita.gotas[i]) : String(a.receita.gotas[i]))))),
-          el('tfoot', {}, el('tr', {}, el('td', {}, 'Total'), el('td', {}, gotas(a.receita.total)))));
+        // Só a receita estimada com procedência mostra gotas; pacote antigo em cache (gota ≈ grama) não mostra nenhuma.
+        const r = receitaEstimada(a);
+        const receita = a.faixa ? el('p', { class: 'dica' }, 'Sem receita: ' + a.sem_receita + '.')
+          : !r ? el('p', { class: 'falta' }, 'Receita em gotas suspensa: ' + (a.sem_receita || SEM_CONVERSAO) + '.')
+            : el('div', {}, el('table', { class: 'olf-receita' }, el('tbody', {}, ...r.vidros.map((v, i) => el('tr', {}, el('td', {}, v),
+              el('td', {}, Number.isInteger(r.gotas[i]) ? '≈ ' + gotas(r.gotas[i]) : String(r.gotas[i]))))),
+              el('tfoot', {}, el('tr', {}, el('td', {}, 'Total'), el('td', {}, '≈ ' + gotas(r.total))))),
+              el('p', { class: 'dica' }, rotuloDa(r, porNome)));
         const paraWizard = linhasParaWizard(a, porNome);
         return el('div', { class: 'card olf-acorde', id: a.id },
           el('h3', {}, a.nome),
-          el('p', { class: 'dica' }, a.capitulo_titulo + ' · ', el('a', { href: a.url, target: '_blank', rel: 'noopener' }, 'olfactionary.com'),
-            ' · ', el('a', { href: a.licenca_url, target: '_blank', rel: 'noopener' }, a.licenca)),
+          // fonte pelo nome, sem link (adendo 18/12 + r5: a saída não traz URL de fonte fora da whitelist)
+          el('p', { class: 'dica' }, a.capitulo_titulo + ' · ' + (a.fonte || (a.url ? new URL(a.url).hostname.replace(/^www\./, '') : 'olfactionary.com'))
+            + ' · ' + (olf.licenca_fonte || (olf.licenca_url ? new URL(olf.licenca_url).hostname.replace(/^www\./, '') : '')) + ' ' + a.licenca),
           el('p', { class: 'dica' }, 'No capítulo (em peso): ' + a.texto_do_capitulo + '.'),
           tabela,
-          el('h3', {}, 'Receita mínima com os vidros da bancada'), receita,
-          a.receita && a.receita.gotas ? el('p', { class: 'dica' }, 'Só os ingredientes com vidro (' + fmt(a.partes_com_vidro) + '% do esqueleto), na diluição atual de cada vidro; gota ≈ grama.') : '',
-          paraWizard.linhas.length ? el('div', { class: 'linha' }, el('button', { onclick: () => abrirNoWizard(paraWizard.linhas,
-            'Acorde “' + a.nome + '” (Olfactionary, cap. ' + a.capitulo + ') aberto no Wizard.' + (paraWizard.fora.length ? ' Ficaram de fora: ' + paraWizard.fora.join(', ') + '.' : '')) },
-          'Abrir no Wizard')) : el('p', { class: 'dica' }, 'Nada deste acorde entra no Wizard: nenhum vidro com material no banco.'));
+          el('h3', {}, 'Receita com os vidros da bancada'), receita,
+          paraWizard.semDiluicao.length ? el('p', { class: 'falta' }, 'Diluição não anotada (escolha no Wizard): ' + paraWizard.semDiluicao.join(', ') + '.') : '',
+          paraWizard.linhas.length ? el('div', { class: 'linha' }, el('button', { onclick: () => abrirNoWizard(paraWizard.linhas, avisoDoWizard(a, paraWizard)) },
+          receitaEstimada(a) ? 'Abrir no Wizard (≈ gotas estimadas)' : 'Abrir no Wizard (sem gotas)')) : el('p', { class: 'dica' }, 'Nada deste acorde entra no Wizard: nenhum vidro com material no banco.'));
       });
 
       raiz.replaceChildren(
@@ -134,7 +158,7 @@
         el('div', { class: 'card', id: 'aprender-classes' }, el('h2', {}, 'As 26 classes'), ...classes),
         el('div', { id: 'aprender-olfactionary' }, el('div', { class: 'card' }, el('h2', {}, 'Acordes do Olfactionary'),
           el('p', { class: 'dica' }, olf.acordes.length + ' esqueletos dos capítulos 26, 51, 64 e 67 — o próprio curso avisa: ' + olf.aviso_do_capitulo + '. '
-            + 'Conteúdo ', el('a', { href: olf.licenca_url, target: '_blank', rel: 'noopener' }, olf.licenca), '.')), ...acordes));
+            + 'Conteúdo ' + olf.licenca + (olf.licenca_fonte ? ' (' + olf.licenca_fonte + ')' : '') + '.')), ...acordes));
     }).catch(e => {
       raiz.replaceChildren(el('div', { class: 'card erro' }, 'Não consegui carregar o material de estudo (' + e.message + '). Conecte-se à internet uma vez para baixá-lo.'),
         el('div', { class: 'linha' }, el('button', { onclick: () => location.reload() }, 'Tentar de novo')));
@@ -142,5 +166,5 @@
     return raiz;
   }
 
-  return { usar, referencias, letrasDoAcorde, linhasParaWizard, tela };
+  return { usar, referencias, letrasDoAcorde, linhasParaWizard, avisoDoWizard, tela };
 });
