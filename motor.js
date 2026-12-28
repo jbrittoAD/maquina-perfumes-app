@@ -20,6 +20,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // Decisão do dono (27/12/2026): o aviso do vidro sob especificação IFRA diz quem garante o limite (= validar_formula.NOTA_LAUDO).
+  const NOTA_LAUDO = 'O limite de HAP é garantido pelo laudo do fornecedor do retificado.';
+
   // ------------------------------------------------------------------------------------------------ números como o Python
   function soma(xs) {
     let f = 0, c = 0;
@@ -89,6 +92,8 @@
         this._empilhar(this.exclusoes, mid, [nivel, nota]);
         if (nivel === 'proibido' || nivel === 'evitar') this.excluidos.add(mid);
       }
+      this.ifra_variantes = new Map();            // material_id -> [especificacao, fonte] (#237; arquivo antigo: sem a chave)
+      for (const [mid, esp, fonte] of d.ifra_variantes || []) this.ifra_variantes.set(mid, [esp, fonte]);
       this.populares = new Map();                 // material_id -> em quantos itens de acorde ele aparece
       for (const a of d.acordes) for (const it of a.itens) if (it.material_id !== null) this.populares.set(it.material_id, (this.populares.get(it.material_id) || 0) + 1);
       this.por_papel = new Map();                 // 'familia|nota' -> materiais com descritores
@@ -318,6 +323,10 @@
       else if (status === 'desconhecido') r.violacoes.push(_viol('IFRA_DESCONHECIDO', 'aviso', `${nome}: sem CAS no catálogo, IFRA não pôde ser conferido`));
       else if (status === 'restricao_sem_limite') r.violacoes.push(_viol('IFRA_RESTRICAO_SEM_LIMITE', 'aviso', `${nome}: há restrição IFRA sem limite extraído; ler o padrão`));
       else if (status === 'proibido') r.violacoes.push(_viol('IFRA_PROIBIDO', 'erro', `${nome}: padrão IFRA de proibição`));
+      else if (status === 'especificacao' && db.ifra_variantes.has(mid)) {
+        const [esp, fonte] = db.ifra_variantes.get(mid);
+        r.violacoes.push(_viol('IFRA_ESPECIFICACAO', 'aviso', `${nome}: ${esp} (${fonte}) ${NOTA_LAUDO}`));
+      }
     }
     r.resumo = { total_g: pyround(total, 4), massa_final_g: pyround(massa_final, 4), pct_final_por_material: pct_final };
     return r;
@@ -1523,7 +1532,7 @@
   }
 
   return {
-    Banco, ErroDeUso, Brief, criar_app, ID_PROPRIA, canal_novo,   // o que o app usa
+    Banco, ErroDeUso, Brief, criar_app, ID_PROPRIA, canal_novo, NOTA_LAUDO,   // o que o app usa
     inventario, instanciar, parecidos_em, validar, traduzir_itens, compor, refinar, descrever, cuidados, capacidades, montar_brief, nome_curto,   // o que os testes de paridade chamam direto
     numeros: { soma, fixo, pyround, porcento, fmt_g },
   };

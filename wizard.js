@@ -155,10 +155,18 @@
     const porSubstancia = new Map();
     for (const [mat, puro] of porId.values()) porSubstancia.set(substancia(mat), (porSubstancia.get(substancia(mat)) || 0.0) + puro);
     const acima = [], proibidos = [], naoConferido = [], avisadas = new Set(), citadas = new Set();
+    // #237: o vidro sob especificação IFRA continua "não conferido" e leva o texto do padrão (dados antigos: sem a chave)
+    const variantes = new Map((dados.ifra_variantes || []).map(([mid, esp, fonte]) => [mid, [esp, fonte]]));
+    const especificacoes = [];
     for (const [mat] of porId.values()) {
       const [status, limite] = mat.ifra;
       if (status === 'proibido') proibidos.push(mat.nome);
-      else if (status !== 'limite') { if (!citadas.has(substancia(mat))) { citadas.add(substancia(mat)); naoConferido.push(mat.nome); } }
+      else if (status !== 'limite') {
+        if (!citadas.has(substancia(mat))) {
+          citadas.add(substancia(mat)); naoConferido.push(mat.nome);
+          if (variantes.has(mat.id)) especificacoes.push([mat.nome, ...variantes.get(mat.id)]);
+        }
+      }
       else if (!avisadas.has(substancia(mat))) {
         const pct = porSubstancia.get(substancia(mat)) / totalPuro * 100.0;
         const final = pct * concentracao / 100.0;
@@ -175,7 +183,7 @@
       frasco: ordenado(frasco, totalComPerfil),
       percebido: (semImpacto.length || semPerfilComPeso.length) ? null : ordenado(percebido, totalPercebido),
       sem_perfil: semPerfil, sem_impacto: semImpacto, sem_perfil_com_peso: semPerfilComPeso, piramide, concentracao,
-      ifra: { acima, proibidos, nao_conferido: naoConferido }, cuidados,
+      ifra: { acima, proibidos, nao_conferido: naoConferido, especificacoes }, cuidados,
     };
   }
 
@@ -310,7 +318,7 @@
    * (perfis.json "nomes"); a busca é local e acha pelo nome da etiqueta, pelo nome do banco ou pelo CAS. */
   function tela(db) {
     const raiz = el('div');
-    const dadosTela = { materiais: [...db.materiais.values()], regras_quimicas: db.regras_quimicas };
+    const dadosTela = { materiais: [...db.materiais.values()], regras_quimicas: db.regras_quimicas, ifra_variantes: [...db.ifra_variantes].map(([mid, v]) => [mid, ...v]) };
     const salvo = lembrar.ler() || {};
     let linhas = Array.isArray(salvo.linhas)
       ? salvo.linhas.filter(l => l && Number.isInteger(l.material_id) && db.materiais.has(l.material_id))
@@ -516,6 +524,7 @@
         + fmt(m.concentracao) + '% = ' + fmtAcima(final, limite) + '% no perfume pronto — acima do limite da IFRA (' + fmt(limite) + '%).'));
       for (const nome of m.ifra.proibidos) ifraLinhas.push(el('p', { class: 'alerta' }, nome + ': proibido pela IFRA.'));
       if (m.ifra.nao_conferido.length) ifraLinhas.push(el('p', { class: 'dica' }, 'IFRA não conferido: ' + m.ifra.nao_conferido.join(', ') + '.'));
+      for (const [nome, esp, fonte] of m.ifra.especificacoes) ifraLinhas.push(el('p', { class: 'alerta' }, nome + ': ' + esp + ' (' + fonte + ') ' + Motor.NOTA_LAUDO));
       if (ent.parcial) ifraLinhas.push(el('p', { class: 'falta' }, 'Composição parcial: a IFRA só conclui com todas as linhas na conta (' + pendentes(ent) + ').'));
       else if (!semConc && !m.ifra.acima.length && !m.ifra.proibidos.length) ifraLinhas.push(est
         ? el('p', { class: 'dica' }, est + 'nada acima dos limites da IFRA entre os materiais com limite (sem certificar).')
